@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 派生・拡張機能・言語ファイル・テーマの掲載
+    url: https://github.com/paradox-browser/paradox-hub/issues/new/choose
+    about: ParadoX Hub への投稿はこちら
+  - name: 質問・雑談
+    url: https://github.com/paradox-browser/paradox/discussions
+    about: 使い方の質問や雑談は Discussions へ

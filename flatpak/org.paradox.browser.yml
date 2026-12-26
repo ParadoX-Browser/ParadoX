@@ -1,0 +1,96 @@
+# ParadoX Flatpak manifest.
+#
+# Build (from the repository root, after `npm run dist:dir`):
+#   sh flatpak/build-flatpak.sh
+# which runs flatpak-builder with this manifest and bundles the
+# result as dist/ParadoX-<version>-x86_64.flatpak.
+#
+# Permissions are kept to what a browser needs:
+#   --share=ipc + wayland/fallback-x11 : display
+#   --device=dri                       : GPU rendering
+#   --socket=pulseaudio                : audio output
+#   --share=network                    : browsing
+#   --filesystem=xdg-download          : the downloads folder
+#     (download save dialog defaults there; saving elsewhere goes
+#     through the file-chooser portal, so no home access is given)
+# Auto-update: /app is read-only, so applying an update bundle
+# is Flatpak's job. The app tries flatpak-spawn --host, which
+# needs org.freedesktop.Flatpak talk permission; that is NOT
+# granted here (it is effectively host command execution).
+# Users who want fully automatic Flatpak updates can grant it:
+#   flatpak override --user --talk-name=org.freedesktop.Flatpak org.paradox.browser
+# Without it, the app shows the exact install command instead.
+# No --filesystem=home, no device=all, no session-bus talk-names:
+# page permissions (camera/mic/etc.) are denied by the app anyway.
+app-id: org.paradox.browser
+runtime: org.freedesktop.Platform
+runtime-version: '25.08'
+sdk: org.freedesktop.Sdk
+base: org.electronjs.Electron2.BaseApp
+base-version: '25.08'
+command: paradox
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --socket=pulseaudio
+  - --share=network
+  - --filesystem=xdg-download
+modules:
+  - name: paradox
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/lib/org.paradox.browser
+      - cp -a paradox-app/. /app/lib/org.paradox.browser/
+      - install -Dm755 electron-wrapper /app/bin/paradox
+      - install -Dm644 org.paradox.browser.desktop
+          /app/share/applications/org.paradox.browser.desktop
+      - install -Dm644 org.paradox.browser.metainfo.xml
+          /app/share/metainfo/org.paradox.browser.metainfo.xml
+      - install -Dm644 build-info.json
+          /app/share/paradox/build-info.json
+      - |
+        for size in 16 24 32 48 64 128 256 512; do
+          install -Dm644 "icon-${size}.png" \
+            "/app/share/icons/hicolor/${size}x${size}/apps/org.paradox.browser.png"
+        done
+    sources:
+      - type: dir
+        path: ../dist/linux-unpacked
+        dest: paradox-app
+      - type: file
+        path: electron-wrapper
+      - type: file
+        path: org.paradox.browser.desktop
+      - type: file
+        path: org.paradox.browser.metainfo.xml
+      # Rewritten by build-flatpak.sh on every build with a unique
+      # build id, so each bundle gets a new OSTree commit and
+      # installs as an update even when the version is unchanged.
+      - type: file
+        path: build-info.json
+      - type: file
+        path: ../build/icons/16x16.png
+        dest-filename: icon-16.png
+      - type: file
+        path: ../build/icons/24x24.png
+        dest-filename: icon-24.png
+      - type: file
+        path: ../build/icons/32x32.png
+        dest-filename: icon-32.png
+      - type: file
+        path: ../build/icons/48x48.png
+        dest-filename: icon-48.png
+      - type: file
+        path: ../build/icons/64x64.png
+        dest-filename: icon-64.png
+      - type: file
+        path: ../build/icons/128x128.png
+        dest-filename: icon-128.png
+      - type: file
+        path: ../build/icons/256x256.png
+        dest-filename: icon-256.png
+      - type: file
+        path: ../build/icons/512x512.png
+        dest-filename: icon-512.png

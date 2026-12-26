@@ -1,0 +1,23 @@
+name: 機能要望
+description: ParadoX への機能の提案
+title: "[要望] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: どんな機能がほしいですか
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: なぜ必要ですか
+      description: 困っている場面や、想定する使い方を書いてください。
+    validations:
+      required: true
+  - type: textarea
+    id: alternative
+    attributes:
+      label: 代替案・参考
+      description: 他のブラウザの似た機能などがあれば。

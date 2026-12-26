@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>ParadoX</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="wallpaper" aria-hidden="true">
+<svg viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="wp-base" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1b0f4d"/>
+      <stop offset=".42" stop-color="#160b42"/>
+      <stop offset=".75" stop-color="#0d1b5e"/>
+      <stop offset="1" stop-color="#081238"/>
+    </linearGradient>
+    <linearGradient id="wp-ribbon-a" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#7c3aed" stop-opacity="0"/>
+      <stop offset=".22" stop-color="#8b5cf6" stop-opacity=".85"/>
+      <stop offset=".55" stop-color="#6366f1" stop-opacity=".9"/>
+      <stop offset=".82" stop-color="#22d3ee" stop-opacity=".8"/>
+      <stop offset="1" stop-color="#22d3ee" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="wp-ribbon-b" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#d946ef" stop-opacity="0"/>
+      <stop offset=".3" stop-color="#a855f7" stop-opacity=".7"/>
+      <stop offset=".68" stop-color="#3b82f6" stop-opacity=".75"/>
+      <stop offset="1" stop-color="#38bdf8" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="wp-line" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#c4b5fd" stop-opacity="0"/>
+      <stop offset=".25" stop-color="#c4b5fd"/>
+      <stop offset=".6" stop-color="#93c5fd"/>
+      <stop offset="1" stop-color="#67e8f9" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="wp-glow-violet" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#8b5cf6" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#8b5cf6" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="wp-glow-cyan" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#0ea5e9" stop-opacity=".5"/>
+      <stop offset="1" stop-color="#0ea5e9" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="wp-soft" x="-20%" y="-60%" width="140%" height="220%">
+      <feGaussianBlur stdDeviation="26"/>
+    </filter>
+    <filter id="wp-soft2" x="-20%" y="-60%" width="140%" height="220%">
+      <feGaussianBlur stdDeviation="10"/>
+    </filter>
+    <path id="wp-flow-a" d="M -120 560 C 260 430, 520 700, 860 610 C 1180 525, 1400 330, 1740 260" fill="none"/>
+    <path id="wp-flow-b" d="M -120 830 C 320 700, 640 900, 1020 800 C 1330 720, 1500 560, 1740 500" fill="none"/>
+  </defs>
+
+  <rect width="1600" height="1000" fill="url(#wp-base)"/>
+  <ellipse cx="300" cy="120" rx="620" ry="340" fill="url(#wp-glow-violet)"/>
+  <ellipse cx="1350" cy="860" rx="680" ry="380" fill="url(#wp-glow-cyan)"/>
+  <ellipse cx="1250" cy="90" rx="520" ry="300" fill="url(#wp-glow-cyan)" opacity=".55"/>
+
+  <!-- aurora curtains, upper right -->
+  <g filter="url(#wp-soft)" opacity=".5">
+    <path d="M 980 -60 C 1080 240, 1020 420, 1130 640 L 1240 640 C 1140 400, 1200 220, 1110 -60 Z" fill="#6366f1" opacity=".5"/>
+    <path d="M 1220 -60 C 1300 220, 1260 400, 1360 600 L 1450 600 C 1360 380, 1400 200, 1330 -60 Z" fill="#0ea5e9" opacity=".42"/>
+    <path d="M 760 -60 C 840 200, 800 360, 890 540 L 970 540 C 890 340, 930 180, 860 -60 Z" fill="#a855f7" opacity=".38"/>
+  </g>
+
+  <!-- broad luminous ribbons -->
+  <g filter="url(#wp-soft)">
+    <path d="M -120 560 C 260 430, 520 700, 860 610 C 1180 525, 1400 330, 1740 260 L 1740 430 C 1420 500, 1210 690, 880 770 C 540 855, 250 600, -120 720 Z" fill="url(#wp-ribbon-a)" opacity=".62"/>
+    <path d="M -120 830 C 320 700, 640 900, 1020 800 C 1330 720, 1500 560, 1740 500 L 1740 640 C 1520 700, 1360 850, 1040 930 C 660 1025, 300 850, -120 960 Z" fill="url(#wp-ribbon-b)" opacity=".55"/>
+  </g>
+  <g filter="url(#wp-soft2)" opacity=".8">
+    <use href="#wp-flow-a" stroke="url(#wp-ribbon-a)" stroke-width="34" stroke-linecap="round"/>
+    <use href="#wp-flow-b" stroke="url(#wp-ribbon-b)" stroke-width="26" stroke-linecap="round"/>
+  </g>
+
+  <!-- fine flowing light lines along the ribbons -->
+  <g stroke="url(#wp-line)" stroke-linecap="round" fill="none">
+    <use href="#wp-flow-a" stroke-width="2.2" opacity=".95"/>
+    <use href="#wp-flow-a" stroke-width="1.4" opacity=".7" transform="translate(0 14)"/>
+    <use href="#wp-flow-a" stroke-width="1.2" opacity=".55" transform="translate(0 30)"/>
+    <use href="#wp-flow-a" stroke-width="1" opacity=".4" transform="translate(0 48)"/>
+    <use href="#wp-flow-a" stroke-width=".9" opacity=".3" transform="translate(0 68)"/>
+    <use href="#wp-flow-a" stroke-width="1.3" opacity=".6" transform="translate(0 -16)"/>
+    <use href="#wp-flow-a" stroke-width="1" opacity=".42" transform="translate(0 -34)"/>
+    <use href="#wp-flow-a" stroke-width=".8" opacity=".28" transform="translate(0 -54)"/>
+    <use href="#wp-flow-b" stroke-width="2" opacity=".9"/>
+    <use href="#wp-flow-b" stroke-width="1.3" opacity=".65" transform="translate(0 16)"/>
+    <use href="#wp-flow-b" stroke-width="1.1" opacity=".5" transform="translate(0 34)"/>
+    <use href="#wp-flow-b" stroke-width=".9" opacity=".36" transform="translate(0 54)"/>
+    <use href="#wp-flow-b" stroke-width="1.2" opacity=".55" transform="translate(0 -18)"/>
+    <use href="#wp-flow-b" stroke-width=".9" opacity=".38" transform="translate(0 -38)"/>
+  </g>
+
+  <!-- bright crest where the ribbons cross the light -->
+  <ellipse cx="880" cy="612" rx="330" ry="46" fill="#e0e7ff" opacity=".34" filter="url(#wp-soft)" transform="rotate(-7 880 612)"/>
+  <ellipse cx="1040" cy="802" rx="300" ry="40" fill="#bae6fd" opacity=".3" filter="url(#wp-soft)" transform="rotate(-6 1040 802)"/>
+</svg>
+</div>
+<header id="chrome">
+  <div id="chrome-bg" aria-hidden="true"><div class="bg-layer"></div><div class="bg-layer"></div></div>
+  <div id="navrow">
+    <button id="btn-back" title="戻る" data-i18n-title="戻る" aria-haspopup="menu" aria-expanded="false">←</button>
+    <button id="btn-worldline" title="ツリーを開く（ホバーでミニツリー）" data-i18n-title="ツリーを開く（ホバーでミニツリー）" aria-haspopup="menu" aria-expanded="false">・</button>
+    <button id="btn-forward" title="進む" data-i18n-title="進む" aria-haspopup="menu" aria-expanded="false">→</button>
+    <button id="btn-reload" title="再読み込み" data-i18n-title="再読み込み">⟳</button>
+    <div id="address-wrap">
+      <input id="address" type="text" spellcheck="false" autocomplete="off">
+      <button id="btn-ai" title="AIに聞く" data-i18n-title="AIに聞く">AI</button>
+      <div id="suggest" class="suggest-box" hidden></div>
+    </div>
+    <div id="ext-actions" aria-label="拡張機能" data-i18n-aria-label="拡張機能"></div>
+    <button id="btn-muse" title="Museサイドパネル（Ctrl+Shift+M）" data-i18n-title="Museサイドパネル（Ctrl+Shift+M）">Muse</button>
+    <button id="btn-bookmark" class="icon-btn" title="ブックマークに追加" data-i18n-title="ブックマークに追加">☆</button>
+    <button id="btn-library-save" class="icon-btn" title="書庫へ保存" data-i18n-title="書庫へ保存"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4a1 1 0 0 0-1-1H6.5A2.5 2.5 0 0 0 4 5.5v14z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg></button>
+    <button id="btn-menu" title="メニュー" data-i18n-title="メニュー">⋮</button>
+  </div>
+  <div id="tabrow">
+    <div id="modes">
+      <button data-mode="secret" data-i18n="シークレット">シークレット</button>
+      <button data-mode="normal" data-i18n="通常">通常</button>
+      <button data-mode="temp" data-i18n="一時">一時</button>
+    </div>
+    <button id="btn-sections" title="セクションを選ぶ／作る" data-i18n-title="セクションを選ぶ／作る">セクション</button>
+    <button id="btn-new-tab" title="新規タブ（一時モードでは数字キーを押しながらで保持日数）" data-i18n-title="新規タブ（一時モードでは数字キーを押しながらで保持日数）">＋</button>
+    <div id="tabs"></div>
+  </div>
+</header>
+
+<!-- Spherical fisheye mini tree: pressing Tab
+     shows only the focused node's parent, siblings and
+     children inside a glass ball, magnified at the centre and
+     compressed toward the rim; clicking ・ still opens the
+     full tree panel. -->
+<!-- Alt-tap bookmark bar: translucent horizontal strip, top and
+     bottom edges fading out. Enter opens in this tab, long-press
+     Enter opens in a new tab. -->
+<div id="bookmark-bar" role="menu" aria-label="ブックマークバー" data-i18n-aria-label="ブックマークバー" hidden></div>
+
+<div id="mini-tree" role="menu" aria-label="ミニツリー" data-i18n-aria-label="ミニツリー" hidden></div>
+
+<!-- Muse side panel header: the page itself is a docked
+     WebContentsView (muse.ai, normal-mode session) laid out
+     by the main process below this header. -->
+<aside id="muse-side" hidden>
+  <div id="muse-resize" title="幅を変更" data-i18n-title="幅を変更"></div>
+  <div id="muse-head">
+    <strong>Muse</strong>
+    <button id="muse-copy-url" title="現在のページURLをコピー" data-i18n-title="現在のページURLをコピー" data-i18n="URLをコピー">URLをコピー</button>
+    <button id="muse-copy-sel" title="選択テキストをコピー" data-i18n-title="選択テキストをコピー" data-i18n="選択をコピー">選択をコピー</button>
+    <button id="muse-reload" title="再読み込み" data-i18n-title="再読み込み">⟳</button>
+    <button id="muse-close" title="閉じる" data-i18n-title="閉じる">×</button>
+  </div>
+</aside>
+
+<main id="home">
+  <div id="home-bg" aria-hidden="true"><div class="bg-layer"></div><div class="bg-layer"></div></div>
+  <div id="home-inner">
+    <div id="home-hero"><img id="home-logo-mark" src="logo.png" alt=""><h1 id="home-logo">Parado<span class="logo-x">X</span></h1></div>
+    <div id="home-search-wrap">
+    <form id="home-search" autocomplete="off">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>
+      <input id="home-search-input" type="text" spellcheck="false" autocomplete="off" aria-label="検索" data-i18n-aria-label="検索">
+      <button id="home-search-btn" type="submit" title="検索" data-i18n-title="検索" aria-label="検索" data-i18n-aria-label="検索">→</button>
+    </form>
+    <div id="home-suggest" class="suggest-box" hidden></div>
+    </div>
+    <section id="tiles-panel">
+      <div id="tiles"></div>
+    </section>
+  </div>
+  <div id="widget-gallery" hidden>
+    <div id="widget-gallery-head">
+      <button id="btn-gallery-back" title="ホームに戻る" data-i18n-title="ホームに戻る" data-i18n="← ホーム">← ホーム</button>
+      <h2 data-i18n="ウィジェット">ウィジェット</h2>
+    </div>
+    <div id="widget-gallery-grid"></div>
+  </div>
+</main>
+
+<div id="section-panel" class="panel" hidden>
+  <div class="panel-head"><strong data-i18n="セクション">セクション</strong>
+  <button class="panel-close" data-close="section-panel">×</button></div>
+  <div id="section-list"></div>
+  <div id="section-create">
+    <input id="section-new-name" type="text" placeholder="名前" data-i18n-placeholder="名前">
+    <button id="btn-section-create" class="primary" title="セクションを作る" data-i18n-title="セクションを作る">＋</button>
+  </div>
+</div>
+
+<div id="tab-menu-panel" class="panel" hidden>
+  <div class="panel-head"><strong data-i18n="タブ">タブ</strong>
+  <button class="panel-close" data-close="tab-menu-panel">×</button></div>
+  <div id="tab-menu-body"></div>
+</div>
+
+<div id="widget-menu-panel" class="panel" hidden>
+  <div class="panel-head"><strong id="widget-menu-title" data-i18n="ウィジェット">ウィジェット</strong>
+  <button class="panel-close" data-close="widget-menu-panel">×</button></div>
+  <div id="widget-menu-body"></div>
+</div>
+
+<div id="search-panel" class="panel" hidden>
+  <div class="panel-head"><strong data-i18n="検索">検索</strong>
+  <button class="panel-close" data-close="search-panel">×</button></div>
+  <section id="searchbox">
+    <input id="search-input" type="text">
+    <div id="search-options">
+      <label><span data-i18n="検索先">検索先</span>
+        <select id="search-scope">
+          <option value="both" data-i18n="両方">両方</option>
+          <option value="tabs" data-i18n="開いているタブ">開いているタブ</option>
+          <option value="library" data-i18n="書庫">書庫</option>
+        </select>
+      </label>
+      <label><input type="checkbox" id="field-content" checked><span data-i18n="内容">内容</span></label>
+      <label><input type="checkbox" id="field-link" checked><span data-i18n="リンク">リンク</span></label>
+      <label><input type="checkbox" id="field-memo" checked><span data-i18n="メモ">メモ</span></label>
+      <span id="search-mode">
+        <button data-search-mode="AND" class="on">AND</button><button data-search-mode="OR">OR</button>
+      </span>
+    </div>
+  </section>
+  <div id="search-results" hidden></div>
+</div>
+
+<div id="worldline-panel" class="panel" hidden>
+  <div class="panel-head"><strong data-i18n="ツリー">ツリー</strong><button class="panel-close" data-close="worldline-panel">×</button></div>
+  <div id="worldline-tree"></div>
+  <div id="worldline-resize" title="ドラッグで大きさを変更" data-i18n-title="ドラッグで大きさを変更"></div>
+</div>
+
+<div id="menu-panel" class="panel" hidden>
+  <div class="panel-head"><strong data-i18n="メニュー">メニュー</strong>
+  <button class="panel-close" data-close="menu-panel">×</button></div>
+  <div id="menu-body"></div>
+</div>
+
+<div id="dialog" class="panel" hidden>
+  <div class="panel-head"><strong id="dialog-title"></strong>
+  <button class="panel-close" data-close="dialog">×</button></div>
+  <div id="dialog-body"></div>
+</div>
+
+<div id="settings-panel" class="panel" hidden>
+  <div class="panel-head"><strong data-i18n="設定">設定</strong>
+  <button class="panel-close" data-close="settings-panel">×</button></div>
+  <div id="settings-body"></div>
+</div>
+
+<div id="ai-panel" class="panel" hidden>
+  <div class="panel-head"><strong>AI</strong>
+  <button class="panel-close" data-close="ai-panel">×</button></div>
+  <img id="ai-avatar" src="ai-avatar.webp" alt="" hidden>
+  <div id="ai-messages"></div>
+  <div id="ai-quick">
+    <button data-i18n-quick="このページを要約して" data-ai-quick="このページを要約して" data-i18n="要約">要約</button>
+    <button data-i18n-quick="このページの要点を3つ挙げて" data-ai-quick="このページの要点を3つ挙げて" data-i18n="要点">要点</button>
+    <button data-i18n-quick="雑談しよう" data-ai-quick="雑談しよう" data-i18n="雑談">雑談</button>
+  </div>
+  <label id="ai-attach-row"><input type="checkbox" id="ai-attach" checked>
+    <span id="ai-attach-label" data-i18n="ページ内容を添付">ページ内容を添付</span></label>
+  <div id="ai-compose">
+    <textarea id="ai-input" rows="2" placeholder="聞きたいこと" data-i18n-placeholder="聞きたいこと"></textarea>
+    <button id="ai-send" class="primary" title="送信" data-i18n-title="送信" data-i18n="送信">送信</button>
+  </div>
+</div>
+
+<div id="findbar" hidden>
+  <input id="find-input" type="text" spellcheck="false" autocomplete="off" aria-label="ページ内検索" data-i18n-aria-label="ページ内検索">
+  <span id="find-count"></span>
+  <button id="find-prev" title="前へ（Shift+F3）" data-i18n-title="前へ（Shift+F3）">↑</button>
+  <button id="find-next" title="次へ（F3）" data-i18n-title="次へ（F3）">↓</button>
+  <button id="find-close" title="閉じる（Esc）" data-i18n-title="閉じる（Esc）">×</button>
+</div>
+
+<div id="toast" hidden></div>
+
+<!-- First-launch setup wizard: welcome → theme → AI on/off →
+     provider/API key → done. Built step by step in app.js. -->
+<div id="onboarding" hidden>
+  <div id="onboarding-card">
+    <div id="onboarding-body"></div>
+  </div>
+</div>
+
+<!-- Startup motion (first launch of the day only): the X slips out of
+     the ring, moves right, and the word ParadoX forms around it.
+     Click or any key skips it. -->
+<div id="splash" hidden aria-hidden="true">
+  <div id="splash-stage">
+    <div id="splash-ring"></div>
+    <div id="splash-word"><span id="splash-parado">Parado</span><span id="splash-x">X</span></div>
+  </div>
+</div>
+
+<script src="../locales/en.js"></script>
+<script src="../pararel-ids.js"></script>
+<script src="../i18n.js"></script>
+<script src="../logic.js"></script>
+<script src="../ai.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

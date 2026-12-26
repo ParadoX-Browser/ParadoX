@@ -1,0 +1,68 @@
+{
+  "author": "ParadoX",
+  "build": {
+    "appId": "org.paradox.browser",
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "linux": {
+      "category": "Network",
+      "description": "ParadoX keeps every branch of your browsing history as a worldline you can jump back into. Normal, secret and temporary modes, sections, tile bookmarks and a searchable library.",
+      "icon": "build/icons",
+      "synopsis": "Browser with branching worldline history",
+      "target": [
+        "tar.gz"
+      ]
+    },
+    "productName": "ParadoX",
+    "win": {
+      "icon": "build/icon.ico",
+      "signExecutable": false,
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "artifactName": "ParadoX-${version}-win-${arch}-setup.exe",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false
+    },
+    "asarUnpack": [
+      "src/pdf/**",
+      "src/translation/**"
+    ]
+  },
+  "description": "ParadoX — a browser with branching worldline history, temporary tabs, sections, bookmarks and a library",
+  "devDependencies": {
+    "electron": "^45.8.1",
+    "electron-builder": "^26.18.0"
+  },
+  "license": "MIT",
+  "main": "src/main.js",
+  "name": "paradox-browser",
+  "scripts": {
+    "check": "node --check src/main.js && node --check src/preload.js && node --check src/preload-view.js && node --check src/preload-extension.js && node --check src/i18n.js && node --check src/pararel-ids.js && for f in src/locales/*.js; do node --check \"$f\" || exit 1; done && node --check src/logic.js && node --check src/passwords.js && node --check src/hello.js && node --check src/ai.js && node --check src/extensions.js && node --check src/hub.js && node --check src/sync.js && node --check src/renderer/app.js && node --check src/paradox-api/index.js && node --check src/paradox-api/platform.js && node --check src/update.js && node --check src/update-helper.js && node --check src/translate.js && node --check src/pdf-extract.js && node --check src/preload-pdf.js",
+    "dist": "electron-builder --linux tar.gz",
+    "dist:dir": "electron-builder --linux dir",
+    "dist:win": "electron-builder --win dir --x64",
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "dist:win:nsis": "electron-builder --win nsis --x64",
+    "dist:flatpak": "electron-builder --linux dir && sh flatpak/build-flatpak.sh",
+    "format": "prettier --write \"src/**/*.js\" \"test/**/*.js\" \"scripts/**/*.js\""
+  },
+  "version": "1.0.1"
+}

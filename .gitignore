@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.flatpak-builder/
+
+# Built packages (distributed via Releases / your_files, not git)
+*.AppImage
+*.flatpak
+*.tar.gz
+*-win-x64-unpacked.zip
+*-win-x64-setup.exe

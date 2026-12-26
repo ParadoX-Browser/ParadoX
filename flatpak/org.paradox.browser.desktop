@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ParadoX
+Comment=Browser with branching worldline history
+Exec=paradox %U
+Icon=org.paradox.browser
+Terminal=false
+Categories=Network;WebBrowser;
+MimeType=text/html;text/xml;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
+StartupWMClass=paradox-browser
