@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ParadoX — 戻っても、分岐は消えない。</title>
+<meta name="description" content="戻る／進むに世界線を持つブラウザ。戻った地点から別のページへ進んでも、元の分岐は消えない。">
+<link rel="icon" href="logo.png">
+<style>
+  :root{
+    --ink:#f4f6ff;
+    --ink-dim:rgba(230,235,255,.78);
+    --glass:rgba(255,255,255,.10);
+    --glass-strong:rgba(255,255,255,.16);
+    --line:rgba(255,255,255,.22);
+    --radius:6px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic UI",system-ui,sans-serif;
+    color:var(--ink);
+    min-height:100vh;
+    background:
+      radial-gradient(1100px 600px at 85% -10%, rgba(64,180,255,.45), transparent 60%),
+      radial-gradient(900px 700px at -10% 30%, rgba(150,80,255,.50), transparent 60%),
+      radial-gradient(800px 500px at 60% 110%, rgba(60,90,255,.40), transparent 60%),
+      linear-gradient(150deg,#2a1660 0%,#3b2a8f 38%,#1d4fa8 72%,#0f6fb8 100%);
+    background-attachment:fixed;
+    line-height:1.6;
+  }
+  .wrap{max-width:1020px;margin:0 auto;padding:0 20px}
+  header{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:18px 0;
+  }
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:20px;letter-spacing:.02em}
+  .brand img{width:34px;height:34px}
+  nav{display:flex;gap:8px}
+  nav a{
+    color:var(--ink);text-decoration:none;font-size:14px;
+    padding:6px 14px;border:1px solid var(--line);border-radius:var(--radius);
+    background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  }
+  nav a:hover{background:var(--glass-strong)}
+  .hero{text-align:center;padding:56px 0 40px}
+  .hero img.logo{width:128px;height:128px;filter:drop-shadow(0 12px 32px rgba(10,10,60,.45))}
+  .hero h1{font-size:clamp(44px,8vw,72px);letter-spacing:.01em;line-height:1.1;margin-top:10px}
+  .hero .tag{font-size:clamp(18px,3.4vw,26px);margin-top:12px;font-weight:600}
+  .hero .sub{color:var(--ink-dim);margin-top:10px;font-size:15px}
+  .navkeys{
+    display:inline-flex;align-items:center;gap:18px;margin-top:28px;
+    padding:10px 26px;border-radius:999px;
+    background:var(--glass);border:1px solid var(--line);
+    backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+    font-size:22px;font-weight:700;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 10px 30px rgba(10,10,60,.30);
+  }
+  .navkeys .dot{color:#9fd8ff}
+  .tree{
+    margin:34px auto 0;max-width:640px;
+    background:var(--glass);border:1px solid var(--line);border-radius:var(--radius);
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.30),0 16px 40px rgba(10,10,60,.30);
+    padding:18px 10px 8px;
+  }
+  .tree svg{width:100%;height:auto;display:block}
+  .tree figcaption{color:var(--ink-dim);font-size:13px;padding:6px 12px 10px}
+  section{padding:38px 0 6px}
+  h2{font-size:22px;margin-bottom:16px}
+  .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+  .tile{
+    background:var(--glass);border:1px solid var(--line);border-radius:var(--radius);
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 10px 28px rgba(10,10,60,.25);
+    padding:18px;
+  }
+  .tile .icon{font-size:22px;line-height:1}
+  .tile h3{font-size:16px;margin:10px 0 4px}
+  .tile p{color:var(--ink-dim);font-size:14px}
+  .downloads{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+  .dl{
+    background:var(--glass);border:1px solid var(--line);border-radius:var(--radius);
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 10px 28px rgba(10,10,60,.25);
+    padding:20px;
+  }
+  .dl h3{font-size:16px;margin-bottom:12px}
+  .btn{
+    display:block;text-align:center;text-decoration:none;color:#fff;font-weight:700;
+    padding:13px 16px;border-radius:var(--radius);font-size:16px;
+    background:linear-gradient(180deg,rgba(255,255,255,.28),rgba(255,255,255,0) 55%),
+               linear-gradient(120deg,#7a4fe0,#2f7fe0);
+    border:1px solid rgba(255,255,255,.45);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 8px 22px rgba(10,10,60,.35);
+  }
+  .btn:hover{filter:brightness(1.12)}
+  .dl .note{color:var(--ink-dim);font-size:13px;margin-top:10px}
+  .dl code{
+    display:block;margin-top:8px;padding:8px 10px;border-radius:4px;
+    background:rgba(8,10,40,.45);border:1px solid var(--line);
+    font-family:ui-monospace,"SF Mono",Consolas,monospace;font-size:12.5px;
+    overflow-x:auto;white-space:nowrap;color:#cfe6ff;
+  }
+  .version{color:var(--ink-dim);font-size:13px;margin-top:12px}
+  footer{
+    margin-top:52px;padding:24px 0 40px;border-top:1px solid var(--line);
+    color:var(--ink-dim);font-size:13.5px;
+    display:flex;flex-wrap:wrap;gap:8px 26px;align-items:center;
+  }
+  footer a{color:var(--ink);text-decoration:none;border-bottom:1px dotted rgba(255,255,255,.5)}
+  footer a:hover{border-bottom-style:solid}
+  @media (max-width:560px){
+    .hero{padding-top:36px}
+    .hero img.logo{width:96px;height:96px}
+    nav a{padding:6px 10px;font-size:13px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    html{scroll-behavior:auto}
+    *{transition:none!important;animation:none!important}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand"><img src="logo.png" alt="">ParadoX</div>
+    <nav>
+      <a href="#features">機能</a>
+      <a href="#download">ダウンロード</a>
+      <a href="https://paradox-browser.github.io/ParadoX-Hub/">Hub</a>
+      <a href="https://github.com/ParadoX-Browser/ParadoX">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="hero">
+    <img class="logo" src="logo.png" alt="ParadoX ロゴ">
+    <h1>ParadoX</h1>
+    <p class="tag">戻っても、分岐は消えない。</p>
+    <p class="sub">戻る／進むに「世界線」を持つブラウザ。戻った地点から別のページへ進んでも、元の分岐は残る。</p>
+    <div class="navkeys" aria-label="戻る、ツリー、進む"><span>←</span><span class="dot">・</span><span>→</span></div>
+
+    <figure class="tree">
+      <svg viewBox="0 0 620 190" role="img" aria-label="ページ履歴が分岐して残るツリーの図">
+        <defs>
+          <linearGradient id="trunk" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#b79cff"/>
+            <stop offset="1" stop-color="#7fd0ff"/>
+          </linearGradient>
+        </defs>
+        <!-- branches -->
+        <g fill="none" stroke="rgba(220,232,255,.55)" stroke-width="2.5">
+          <path d="M70 95 H250"/>
+          <path d="M250 95 C 310 95, 320 42, 390 42"/>
+          <path d="M390 42 H540"/>
+          <path d="M250 95 H540" stroke="url(#trunk)" stroke-width="4"/>
+          <path d="M400 95 C 450 95, 460 148, 520 148"/>
+        </g>
+        <!-- nodes -->
+        <g>
+          <circle cx="70" cy="95" r="9" fill="#cdb9ff"/>
+          <circle cx="160" cy="95" r="9" fill="#b79cff"/>
+          <circle cx="250" cy="95" r="11" fill="#ffffff"/>
+          <circle cx="390" cy="42" r="9" fill="#9fd8ff"/>
+          <circle cx="470" cy="42" r="9" fill="#9fd8ff"/>
+          <circle cx="540" cy="42" r="9" fill="#7fd0ff"/>
+          <circle cx="400" cy="95" r="9" fill="#a8c8ff"/>
+          <circle cx="540" cy="95" r="12" fill="#ffffff" stroke="#7fd0ff" stroke-width="4"/>
+          <circle cx="520" cy="148" r="9" fill="#c9a8ff"/>
+        </g>
+        <g fill="rgba(235,240,255,.92)" font-size="14" font-family="inherit">
+          <text x="250" y="128" text-anchor="middle">分岐点</text>
+          <text x="465" y="24" text-anchor="middle">戻らなかった世界線</text>
+          <text x="540" y="128" text-anchor="middle">今ここ</text>
+        </g>
+      </svg>
+      <figcaption>中央の「・」でツリーを開き、どの分岐へも跳べる。</figcaption>
+    </figure>
+  </div>
+
+  <section id="features">
+    <h2>機能</h2>
+    <div class="tiles">
+      <div class="tile">
+        <div class="icon">🌐</div>
+        <h3>世界線ツリー</h3>
+        <p>Tabで球状魚眼ミニツリー。前・今・後と兄弟だけを、動かない球面に表示。</p>
+      </div>
+      <div class="tile">
+        <div class="icon">⏳</div>
+        <h3>一時モード</h3>
+        <p>通常とシークレットの間。保持日数を決めて、期限でタブごと消える。</p>
+      </div>
+      <div class="tile">
+        <div class="icon">🧩</div>
+        <h3>セクション別Cookie</h3>
+        <p>セクションごとにCookieを分離。同じサイトへ別アカウントで同時ログイン。</p>
+      </div>
+      <div class="tile">
+        <div class="icon">📚</div>
+        <h3>書庫</h3>
+        <p>ページは保存せず、タイトル・説明・メモだけを残す。あとから検索できる。</p>
+      </div>
+      <div class="tile">
+        <div class="icon">🛰️</div>
+        <h3>ParadoX Hub</h3>
+        <p>拡張機能をHub一覧から選んで、ハッシュ検証と権限確認を通して入れる。</p>
+      </div>
+      <div class="tile">
+        <div class="icon">🌏</div>
+        <h3>17言語・端末内翻訳</h3>
+        <p>言語パック式の多言語対応。ページ翻訳は端末内で完結する。</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="download">
+    <h2>ダウンロード</h2>
+    <div class="downloads">
+      <div class="dl">
+        <h3>Windows</h3>
+        <a class="btn" href="https://github.com/ParadoX-Browser/ParadoX/releases/latest/download/ParadoX-1.0.1-win-x64-unpacked.zip">Windows版をダウンロード</a>
+        <p class="note">展開して <strong>ParadoX.exe</strong> を実行。署名なしのため、SmartScreenの警告が出る場合があります。</p>
+      </div>
+      <div class="dl">
+        <h3>Linux（Flatpak）</h3>
+        <a class="btn" href="https://github.com/ParadoX-Browser/ParadoX/releases/latest/download/ParadoX-1.0.1-x86_64.flatpak">Linux版をダウンロード</a>
+        <p class="note">ダウンロード後、ターミナルで:</p>
+        <code>flatpak install --user ParadoX-1.0.1-x86_64.flatpak</code>
+      </div>
+    </div>
+    <p class="version">現行バージョン 1.0.1。更新はアプリ内の自動更新でも受け取れます。</p>
+  </section>
+
+  <footer>
+    <a href="https://paradox-browser.github.io/ParadoX-Hub/">ParadoX Hub</a>
+    <a href="https://github.com/ParadoX-Browser/ParadoX">GitHub</a>
+    <a href="mailto:paradoxbrowser@gmail.com">問い合わせ: paradoxbrowser@gmail.com</a>
+    <span>ソースはMITライセンス（キャラクター・ロゴ画像は対象外）</span>
+  </footer>
+</div>
+</body>
+</html>
