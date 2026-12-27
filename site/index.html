@@ -392,6 +392,97 @@
   footer a{color:var(--ink);text-decoration:none;border-bottom:1px dotted rgba(255,255,255,.5)}
   footer a:hover{border-bottom-style:solid}
 
+
+  /* 本物のクロームに合わせた追加分 */
+  .addr-wrap{position:relative;flex:1;display:flex;min-width:0}
+  .addr{flex:1;min-width:0;padding-right:72px}
+  .demo-head .addr,.mini-browser .addr{padding-right:72px}
+  .ai-btn{position:absolute;right:5px;top:50%;transform:translateY(-50%);height:28px;padding:0 14px;
+    border-radius:999px;font-size:13px;font-weight:700;letter-spacing:.08em;color:#fff;cursor:pointer;
+    background:linear-gradient(180deg,rgba(255,255,255,.45),rgba(255,255,255,0) 55%),linear-gradient(120deg,#7a4fe0,#2f7fe0);
+    border:1px solid rgba(255,255,255,.65);box-shadow:inset 0 1px 0 rgba(255,255,255,.85),0 4px 14px rgba(80,60,220,.45)}
+  .demo-head button.dot{font-size:15px}
+  .demo-head button.dot.has-branch{box-shadow:inset 0 -6px 12px rgba(30,20,90,.35),inset 0 2px 3px rgba(255,255,255,.9),0 0 0 3px rgba(140,170,255,.65),0 6px 18px rgba(90,80,230,.45)}
+  .demo-head .side svg{width:17px;height:17px}
+  .demo-head button.side{cursor:pointer;font:inherit}
+  .section{display:inline-flex;align-items:center;gap:6px}
+  .section svg{width:16px;height:16px;flex:none}
+  .plus-btn{cursor:pointer;background:none;border:none;color:var(--ink);font-size:17px;flex:none;padding:2px 6px}
+  .tab .badge{font-size:11px;color:#cfe2ff;background:rgba(120,160,255,.28);padding:1px 7px;flex:none}
+  .tab.off{opacity:.62}
+  .mini-browser{position:relative}
+  .mini-browser .side{height:30px;padding:0 10px;font-size:12px}
+  .mini-browser .side.circle{width:30px;padding:0}
+  .mini-home{text-align:center;padding:8px 10px 4px}
+  .mini-home img{width:52px;height:52px}
+  .mini-home .name{font-size:30px;font-weight:700;line-height:1.15}
+  .dim{opacity:.32;pointer-events:none}
+  .demo-only{margin-top:10px;font-size:12.5px;color:var(--ink-dim);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .demo-only button{font:inherit;font-size:12.5px;color:var(--ink);background:rgba(8,10,40,.4);
+    border:1px solid var(--line);border-radius:var(--radius);padding:5px 12px;cursor:pointer}
+  .demo-only button:hover{background:var(--glass-strong)}
+  .tree-panel{left:16px;transform:none}
+  .tree-panel.right{left:auto;right:16px}
+  .demo-panel-head{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+  .demo-panel-head strong{font-size:16px;font-weight:600;letter-spacing:.05em}
+  .demo-panel-head .x{margin-left:auto;width:30px;height:30px;flex:none;display:flex;align-items:center;justify-content:center;
+    border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:var(--ink);cursor:pointer;font-size:15px}
+  .wl-wrap{position:relative}
+  .wl-lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+  .wl-lines path{fill:none;stroke:rgba(210,225,255,.38);stroke-width:1.5}
+  .wl-lines path.cur-path{stroke:#8fb7ff;stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round}
+  .tree-panel button.wl-row{height:46px;padding:4px 8px;gap:4px;position:relative;border-radius:12px}
+  .wl-toggle{width:20px;flex:none;text-align:center;font-size:12px;color:var(--ink-dim)}
+  .wl-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;padding-left:4px}
+  .wl-title{font-size:14.5px;line-height:1.25;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  button.wl-row.cur .wl-title{font-weight:700}
+  .wl-sub{display:flex;gap:8px;font-size:12px;color:var(--ink-dim);line-height:1.25}
+  .wl-badge{font-size:11px;color:#dbe9ff;background:rgba(120,160,255,.35);border-radius:999px;padding:1px 8px;flex:none}
+  .wl-actions{opacity:0;display:flex;gap:2px;flex:none}
+  button.wl-row:hover .wl-actions{opacity:1}
+  .wl-actions span{width:24px;height:24px;display:flex;align-items:center;justify-content:center;color:var(--ink-dim)}
+  .wl-actions span.on{color:#ffd54d;opacity:1}
+  .wl-actions svg{width:15px;height:15px}
+  .section-row2{display:flex;gap:8px;margin-bottom:8px}
+  .tree-panel button.section-item2{flex:1;width:auto;padding:10px 14px;font-size:14px;
+    background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);border-radius:14px}
+  .tree-panel button.section-item2.cur{font-weight:700;background:rgba(120,160,255,.3)}
+  .section-item2 .cnt{margin-left:auto;font-size:12px;color:var(--ink-dim)}
+  .tree-panel button.sec-act{width:42px;flex:none;justify-content:center;font-size:15px;
+    background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.28);border-radius:14px}
+  .create-row{display:flex;gap:8px;margin-top:12px}
+  .create-row input{flex:1;min-width:0;height:38px;padding:0 14px;border-radius:999px;font:inherit;font-size:14px;
+    color:var(--ink);background:rgba(8,10,40,.4);border:1px solid var(--line)}
+  .create-row button{width:auto;flex:none;padding:0 18px;border-radius:999px;cursor:pointer;font:inherit;color:#fff;
+    background:linear-gradient(120deg,rgba(122,79,224,.85),rgba(47,127,224,.85));border:1px solid rgba(255,255,255,.4)}
+  .rename-input{flex:1;min-width:0;padding:8px 12px;font:inherit;font-size:14px;color:var(--ink);
+    background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.4);border-radius:14px}
+  .lib-form label{display:block;font-size:13px;color:var(--ink-dim);margin:10px 0 4px}
+  .lib-form input,.lib-form textarea{width:100%;font:inherit;font-size:14px;color:var(--ink);
+    background:rgba(8,10,40,.4);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+  .lib-form .lib-url{font-size:12.5px;color:var(--ink-dim);word-break:break-all}
+  .dialog-actions2{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
+  .dialog-actions2 button{width:auto;padding:7px 18px;border-radius:999px;cursor:pointer;font:inherit;font-size:14px;
+    color:var(--ink);background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.35)}
+  .dialog-actions2 button.primary{color:#fff;background:linear-gradient(120deg,#7a4fe0,#2f7fe0)}
+  .tree-panel button.menu-item2{padding:10px 14px;font-size:14px;border-radius:14px;
+    background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.28);margin-bottom:8px}
+  .menu-item2 small{display:block;color:var(--ink-dim);font-size:12px}
+  .search-input2{width:100%;height:44px;padding:0 18px;border-radius:999px;font:inherit;font-size:15px;
+    color:var(--ink);background:rgba(8,10,40,.45);border:1px solid rgba(255,255,255,.4)}
+  .search-opts{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:12px;font-size:13px;color:var(--ink-dim)}
+  .search-opts select{border-radius:999px;padding:4px 10px;font:inherit;font-size:13px;color:var(--ink);
+    background:rgba(8,10,40,.5);border:1px solid var(--line)}
+  .search-opts .andor{display:inline-flex;gap:2px;padding:3px;margin-left:auto;border:1px solid rgba(255,255,255,.3);border-radius:999px}
+  .search-opts .andor button{width:auto;padding:3px 14px;border:none;border-radius:999px;background:transparent;color:var(--ink-dim);font-size:13px;cursor:pointer}
+  .search-opts .andor button.on{background:linear-gradient(120deg,#8a5ff0,#3f9fe0);color:#fff;font-weight:700}
+  .result2{padding:10px 14px;margin-top:8px;cursor:pointer;background:rgba(255,255,255,.13);
+    border:1px solid rgba(255,255,255,.28);border-radius:16px;font-size:14px}
+  .result2 .kind{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.08em;color:#fff;
+    margin-right:9px;padding:2px 9px;border-radius:999px;background:linear-gradient(120deg,#7a4fe0,#2f7fe0)}
+  .result2 .sub2{color:var(--ink-dim);font-size:12px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .home .search svg{width:18px;height:18px;flex:none}
+  .home .tile2.plus-tile{border-style:dashed;display:flex;align-items:center;justify-content:center;font-size:26px}
   .reveal{opacity:0;transform:translateY(14px);transition:opacity .55s ease,transform .55s ease}
   .reveal.in{opacity:1;transform:none}
 
@@ -437,17 +528,17 @@
         <button id="d-back" aria-label="戻る">←</button>
         <button id="d-dot" class="dot" aria-label="ツリーを開く">・</button>
         <button id="d-fwd" aria-label="進む">→</button>
-        <button id="d-reload" aria-label="再読み込み">↻</button>
-        <div class="addr" id="d-addr">paradox://home</div>
-        <span class="side">Muse</span>
-        <span class="side circle">☆</span>
-        <span class="side circle">▤</span>
-        <span class="side circle">⋮</span>
+        <button id="d-reload" aria-label="再読み込み">⟳</button>
+        <div class="addr-wrap"><div class="addr" id="d-addr"></div><button class="ai-btn dim" type="button">AI</button></div>
+        <span class="side dim">Muse</span>
+        <span class="side circle dim">☆</span>
+        <span class="side circle dim"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4a1 1 0 0 0-1-1H6.5A2.5 2.5 0 0 0 4 5.5v14z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg></span>
+        <span class="side circle dim">⋮</span>
       </div>
       <div class="demo-tabs">
-        <div class="modes"><span>シークレット</span><span class="on">通常</span><span>一時</span></div>
-        <span class="section">⧉ メイン ▾</span>
-        <span class="plus">＋</span>
+        <div class="modes dim"><span>シークレット</span><span class="on">通常</span><span>一時</span></div>
+        <span class="section dim"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 21 8l-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg>メイン ▾</span>
+        <span class="plus dim">＋</span>
         <div class="tab"><span class="fav" id="d-fav">⌂</span><span id="d-tab">ホーム</span><span class="x">×</span></div>
       </div>
       <div class="demo-body">
@@ -472,78 +563,89 @@
         <div class="panel-text">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.5 1.8M9.5 3h5M12 3v2.5"/></svg>
           <h3>機能2：一時モード</h3>
-          <p>通常モードとシークレットモードの間にあるモードです。保持日数を決めると、期限でタブごと消えます。数字キー＋「＋」で日数を指定して開けます。</p>
+          <p>通常モードとシークレットモードの間にあるモードです。既定は3日で、数字キーを押しながら「＋」を押すと、その日数で開けます（0は当日限り）。期限が来るとタブごと消えますが、セクション自体は消えません。</p>
         </div>
-        <div class="mini-browser">
+        <div>
+        <div class="mini-browser" id="t-browser" tabindex="0">
           <div class="demo-head">
-            <button disabled>←</button><button class="dot">・</button><button disabled>→</button>
-            <div class="addr">paradox://home</div>
+            <button disabled>←</button><button class="dot" disabled>・</button><button disabled>→</button>
+            <button disabled>⟳</button>
+            <div class="addr-wrap"><div class="addr"></div><button class="ai-btn dim" type="button">AI</button></div>
+            <span class="side dim">Muse</span><span class="side circle dim">☆</span>
+            <span class="side circle dim"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4a1 1 0 0 0-1-1H6.5A2.5 2.5 0 0 0 4 5.5v14z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg></span><span class="side circle dim">⋮</span>
           </div>
           <div class="demo-tabs">
             <div class="modes"><span>シークレット</span><span>通常</span><span class="on">一時</span></div>
-            <span class="section">⧉ メイン ▾</span><span class="plus">＋</span>
-            <div class="tab"><span class="fav">⌂</span><span id="t-tab">ホーム</span><span class="x">×</span></div>
+            <span class="section dim"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 21 8l-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg>メイン ▾</span><button class="plus-btn" id="t-plus" type="button" aria-label="新規タブ">＋</button>
+            <span id="t-tabs" style="display:flex;gap:6px"></span>
           </div>
-          <div class="mini-page try">
-            <h4>一時モードのタブ</h4>
-            <div class="row">
-              <label>保持日数
-                <select id="t-days"><option value="0">0日（当日限り）</option><option value="1">1日</option><option value="3" selected>3日</option><option value="7">7日</option></select>
-              </label>
-              <button id="t-open">一時タブを開く</button>
-              <button class="ghost" id="t-next">1日進める</button>
-            </div>
-            <div class="out" id="t-out">まだタブはありません。</div>
+          <div class="mini-page">
+            <div class="mini-home"><img src="logo.png" alt=""><div class="name">ParadoX</div></div>
           </div>
+        </div>
+        <div class="demo-only"><span>デモ用：この枠をクリックして数字キーを押しながら「＋」を押してみてください。</span><button id="t-next" type="button">1日進める（デモ用）</button><span id="t-out"></span></div>
         </div>
       </div>
       <div class="panel reveal">
         <div class="panel-text">
           <svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7.5" height="7.5" rx="1.5"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="1.5"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="1.5"/><rect x="13" y="13" width="7.5" height="7.5" rx="1.5"/></svg>
           <h3>機能3：セクション</h3>
-          <p>モードの中で、タブを用途ごとに分ける入れ物です。セクションを切り替えると、そのセクションのタブだけが表示されます。Cookieとログイン状態は既定でセクションごとに独立していて、「…」→「Cookie」でセクションをドラッグすると、共有する枠を変更できます。</p>
+          <p>モードの中で、タブを用途ごとに分ける入れ物です。セクションはモードごとに別にあり、切り替えると、そのセクションのタブだけが表示されます。Cookieとログイン状態は既定でセクションごとに独立していて、「⋮」→「Cookie」でセクションをドラッグすると、共有する枠を変更できます。メイン自体は動かせず、ほかのセクションがメインの枠に入る形です。</p>
         </div>
-        <div class="mini-browser" style="position:relative">
+        <div>
+        <div class="mini-browser">
           <div class="demo-head">
-            <button disabled>←</button><button class="dot">・</button><button disabled>→</button>
-            <div class="addr" id="s-addr">paradox://home</div>
+            <button disabled>←</button><button class="dot" disabled>・</button><button disabled>→</button>
+            <button disabled>⟳</button>
+            <div class="addr-wrap"><div class="addr" id="s-addr"></div><button class="ai-btn dim" type="button">AI</button></div>
+            <span class="side dim">Muse</span><span class="side circle dim">☆</span>
+            <span class="side circle dim"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4a1 1 0 0 0-1-1H6.5A2.5 2.5 0 0 0 4 5.5v14z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg></span><span class="side circle dim">⋮</span>
           </div>
           <div class="demo-tabs">
-            <div class="modes"><span>シークレット</span><span class="on">通常</span><span>一時</span></div>
-            <button class="section" id="s-open" style="border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:var(--ink);border-radius:999px;padding:4px 14px;cursor:pointer;font:inherit">⧉ <span id="s-name">メイン</span> ▾</button>
-            <span class="plus">＋</span>
-            <span id="s-tabs" style="display:flex;gap:8px"></span>
+            <div class="modes dim"><span>シークレット</span><span class="on">通常</span><span>一時</span></div>
+            <button class="section" id="s-open" type="button" style="border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:var(--ink);border-radius:999px;padding:4px 14px;cursor:pointer;font:inherit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 21 8l-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg><span id="s-name">メイン</span> ▾</button>
+            <span class="plus dim">＋</span>
+            <span id="s-tabs" style="display:flex;gap:6px"></span>
           </div>
-          <div class="mini-page try" style="min-height:250px">
+          <div class="mini-page" style="min-height:340px">
             <h4 id="s-page-title">ホーム</h4>
-            <div class="out" id="s-out" style="margin-top:0"></div>
+            <p id="s-page-body" style="color:var(--ink-dim);font-size:14px"></p>
           </div>
           <div class="tree-panel" id="s-panel" style="top:96px;max-height:none"></div>
+        </div>
+        <div class="demo-only"><span id="s-out"></span></div>
         </div>
       </div>
       <div class="panel reveal">
         <div class="panel-text">
           <svg viewBox="0 0 24 24"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.7A1.7 1.7 0 0 0 5 19.7z"/><path d="M5 19.5A1.5 1.5 0 0 1 6.5 18H19v3H6.5A1.5 1.5 0 0 1 5 19.5z"/></svg>
           <h3>機能4：書庫</h3>
-          <p>ページ本文は保存せず、タイトル・説明・メモだけを残します。ホームからタブと一緒に検索できます。</p>
+          <p>ページ本文は保存せず、タイトル・URL・説明・セクション・メモを残します。保存はツールバーの本アイコンから、検索は「⋮」メニューの「検索」から、開いているタブと一緒にできます。</p>
         </div>
+        <div>
         <div class="mini-browser">
           <div class="demo-head">
-            <button disabled>←</button><button class="dot">・</button><button disabled>→</button>
-            <div class="addr">paradox://library</div>
+            <button disabled>←</button><button class="dot" disabled>・</button><button disabled>→</button>
+            <button disabled>⟳</button>
+            <div class="addr-wrap"><div class="addr">https://example.com/cat</div><button class="ai-btn dim" type="button">AI</button></div>
+            <span class="side dim">Muse</span><span class="side circle dim">☆</span>
+            <button class="side circle" id="l-book" type="button" aria-label="書庫へ保存"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4a1 1 0 0 0-1-1H6.5A2.5 2.5 0 0 0 4 5.5v14z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg></button>
+            <button class="side circle" id="l-menu" type="button" aria-label="メニュー">⋮</button>
           </div>
           <div class="demo-tabs">
-            <div class="modes"><span>シークレット</span><span class="on">通常</span><span>一時</span></div>
-            <span class="section">⧉ メイン ▾</span><span class="plus">＋</span>
-            <div class="tab"><span class="fav">書</span><span>書庫</span><span class="x">×</span></div>
+            <div class="modes dim"><span>シークレット</span><span class="on">通常</span><span>一時</span></div>
+            <span class="section dim"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 21 8l-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg>メイン ▾</span><span class="plus dim">＋</span>
+            <div class="tab"><span class="fav">e</span><span>猫のページ</span><span class="x">×</span></div>
           </div>
-          <div class="mini-page try">
-            <h4>書庫</h4>
-            <input id="l-search" placeholder="書庫を検索">
-            <ul id="l-list"></ul>
-            <input id="l-memo" placeholder="メモ（例: あとで読む）" style="margin-top:12px">
-            <div class="row"><button id="l-save">今のページを書庫へ</button></div>
+          <div class="mini-page" style="min-height:370px">
+            <h4>猫のページ</h4>
+            <p style="color:var(--ink-dim);font-size:14px">猫はよく寝ます。</p>
           </div>
+          <div class="tree-panel right" id="l-dialog" style="top:64px;max-height:none"></div>
+          <div class="tree-panel right" id="l-menu-panel" style="top:64px;max-height:none"></div>
+          <div class="tree-panel right" id="l-search-panel" style="top:64px;max-height:none"></div>
+        </div>
+        <div class="demo-only"><span>デモ用：本アイコンで保存して、「⋮」→「検索」で探してみてください。</span><span id="l-out"></span></div>
         </div>
       </div>
     </div>
@@ -589,22 +691,22 @@
   "use strict";
   var PAGES = {
     home:   {t:"ホーム",       b:"気になるリンクを選んでください。", links:["猫","宇宙","料理"]},
-    "猫":   {t:"猫のページ",   b:"猫はよく寝ます。",               links:["肉球","昼寝","魚"]},
-    "宇宙": {t:"宇宙のページ", b:"星はたくさんあります。",         links:["月","火星","望遠鏡"]},
-    "料理": {t:"料理のページ", b:"今日は何を作りますか。",         links:["カレー","味噌汁","パン"]},
-    "肉球": {t:"肉球のページ", b:"ぷにぷにです。",                 links:["猫","昼寝"]},
-    "昼寝": {t:"昼寝のページ", b:"日向が気持ちいいです。",         links:["猫","月"]},
-    "魚":   {t:"魚のページ",   b:"猫の大好物です。",               links:["料理","猫"]},
-    "月":   {t:"月のページ",   b:"今夜は満月です。",               links:["望遠鏡","昼寝"]},
-    "火星": {t:"火星のページ", b:"赤い惑星です。",                 links:["宇宙","望遠鏡"]},
-    "望遠鏡":{t:"望遠鏡のページ",b:"よく見えます。",                links:["月","火星"]},
-    "カレー":{t:"カレーのページ",b:"辛さはお好みで。",              links:["料理","味噌汁"]},
-    "味噌汁":{t:"味噌汁のページ",b:"ほっとします。",                links:["料理","パン"]},
-    "パン": {t:"パンのページ", b:"焼きたてです。",                 links:["カレー","料理"]}
+    "猫":   {t:"猫のページ", u:"https://example.com/cat",   b:"猫はよく寝ます。",               links:["肉球","昼寝","魚"]},
+    "宇宙": {t:"宇宙のページ", u:"https://example.com/space", b:"星はたくさんあります。",         links:["月","火星","望遠鏡"]},
+    "料理": {t:"料理のページ", u:"https://example.com/cooking", b:"今日は何を作りますか。",         links:["カレー","味噌汁","パン"]},
+    "肉球": {t:"肉球のページ", u:"https://example.com/paw", b:"ぷにぷにです。",                 links:["猫","昼寝"]},
+    "昼寝": {t:"昼寝のページ", u:"https://example.com/nap", b:"日向が気持ちいいです。",         links:["猫","月"]},
+    "魚":   {t:"魚のページ", u:"https://example.com/fish",   b:"猫の大好物です。",               links:["料理","猫"]},
+    "月":   {t:"月のページ", u:"https://example.com/moon",   b:"今夜は満月です。",               links:["望遠鏡","昼寝"]},
+    "火星": {t:"火星のページ", u:"https://example.com/mars", b:"赤い惑星です。",                 links:["宇宙","望遠鏡"]},
+    "望遠鏡":{t:"望遠鏡のページ", u:"https://example.com/telescope",b:"よく見えます。",                links:["月","火星"]},
+    "カレー":{t:"カレーのページ", u:"https://example.com/curry",b:"辛さはお好みで。",              links:["料理","味噌汁"]},
+    "味噌汁":{t:"味噌汁のページ", u:"https://example.com/miso",b:"ほっとします。",                links:["料理","パン"]},
+    "パン": {t:"パンのページ", u:"https://example.com/bread", b:"焼きたてです。",                 links:["カレー","料理"]}
   };
   var nodes, cur, nextId, lastChild;
   function reset(){
-    nodes = [{id:0, page:"home", parent:-1, children:[]}];
+    nodes = [{id:0, page:"home", parent:-1, children:[], at:Date.now(), pinned:false}];
     cur = 0; nextId = 1; lastChild = {};
   }
   reset();
@@ -613,7 +715,7 @@
     var c = node(cur), child = null, i;
     for (i=0;i<c.children.length;i++){ var n = node(c.children[i]); if (n.page===page) child = n; }
     if (!child){
-      child = {id:nextId++, page:page, parent:c.id, children:[]};
+      child = {id:nextId++, page:page, parent:c.id, children:[], at:Date.now(), pinned:false};
       nodes.push(child); c.children.push(child.id);
     }
     lastChild[c.id] = child.id; cur = child.id; render();
@@ -665,38 +767,119 @@
     }
   }
 
+  var collapsed = {}, deleteTarget = null;
+  function fmtTime(ts){
+    var d = new Date(ts);
+    return ("0"+d.getHours()).slice(-2) + ":" + ("0"+d.getMinutes()).slice(-2);
+  }
+  var PIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5M9 3h6l1 7 3 3H5l3-3 1-7z"/></svg>';
+  var TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
   function renderTreePanel(){
     var panel = $("d-tree-panel");
     panel.className = "tree-panel" + (treeOpen ? " open" : "");
-    if (!treeOpen){ panel.innerHTML = ""; return; }
-    var h = '<div class="cap">ツリー（押すとその世界線へ跳べます）</div>';
+    if (!treeOpen){ panel.innerHTML = ""; deleteTarget = null; return; }
+    if (deleteTarget !== null){
+      var dn = node(deleteTarget);
+      panel.innerHTML = '<div class="demo-panel-head"><strong>削除</strong></div>' +
+        '<div style="font-size:14px">' + PAGES[dn.page].t + '</div>' +
+        '<div class="dialog-actions2"><button id="d-del-cancel">キャンセル</button>' +
+        '<button id="d-del-one">この履歴だけ</button>' +
+        '<button id="d-del-branch">枝ごと削除</button></div>';
+      $("d-del-cancel").addEventListener("click", function(){ deleteTarget = null; renderTreePanel(); });
+      $("d-del-one").addEventListener("click", function(){ deleteNodeOnly(deleteTarget); });
+      $("d-del-branch").addEventListener("click", function(){ deleteBranch(deleteTarget); });
+      return;
+    }
+    var rows = [];
     (function walk(id, depth){
       var n = node(id);
-      h += '<button data-jump="' + id + '"' + (id === cur ? ' class="cur"' : "") +
-           ' style="padding-left:' + (6 + depth * 22) + 'px">' +
-           '<span class="chip">' + chip(n.page) + '</span>' + label(n.page) +
-           '<span class="time">' + (id === cur ? "今ここ" : "") + '</span></button>';
-      n.children.forEach(function(c){ walk(c, depth + 1); });
+      rows.push({n:n, depth:depth});
+      if (!collapsed[id]) n.children.forEach(function(c){ walk(c, depth + 1); });
     })(0, 0);
-    panel.innerHTML = h;
-    var btns = panel.querySelectorAll("[data-jump]");
-    for (var i=0;i<btns.length;i++){
-      btns[i].addEventListener("click", function(){
-        cur = Number(this.getAttribute("data-jump"));
-        treeOpen = false; render();
+    var path = {}, x = cur;
+    while (x >= 0){ path[x] = true; x = node(x).parent; }
+    var rowH = 46, idx = {};
+    rows.forEach(function(r, i){ idx[r.n.id] = i; });
+    function cx(depth){ return 8 + depth * 18 + 20 + 4 + 9; }
+    var lines = "";
+    rows.forEach(function(r){
+      if (r.n.parent < 0 || idx[r.n.parent] === undefined) return;
+      var pi = idx[r.n.parent], ci = idx[r.n.id];
+      var onPath = path[r.n.id] && path[r.n.parent];
+      lines += '<path class="' + (onPath ? "cur-path" : "") + '" d="M' + cx(rows[pi].depth) + ' ' +
+        (pi * rowH + rowH / 2) + ' V' + (ci * rowH + rowH / 2) + ' H' + cx(r.depth) + '"/>';
+    });
+    var h = '<div class="demo-panel-head"><strong>ツリー</strong>' +
+      '<button class="x" id="d-tree-close" aria-label="閉じる">×</button></div>' +
+      '<div class="wl-wrap"><svg class="wl-lines" viewBox="0 0 430 ' + (rows.length * rowH) +
+      '" preserveAspectRatio="none" aria-hidden="true">' + lines + '</svg>';
+    rows.forEach(function(r){
+      var n = r.n, pg = PAGES[n.page];
+      var sub = n.page === "home" ? "" : '<span>' + pg.u.replace("https://", "") + '</span>';
+      var badge = (!n.children.length && n.id !== cur && !n.pinned)
+        ? '<span class="wl-badge">残り3日</span>' : (n.pinned ? '<span class="wl-badge">永久</span>' : "");
+      h += '<button data-jump="' + n.id + '"' + (n.id === cur ? ' class="wl-row cur"' : ' class="wl-row"') +
+        ' style="padding-left:' + (8 + r.depth * 18) + 'px">' +
+        '<span class="wl-toggle" data-toggle="' + n.id + '">' +
+          (n.children.length ? (collapsed[n.id] ? "▸" : "▾") : "") + '</span>' +
+        '<span class="chip">' + chip(n.page) + '</span>' +
+        '<span class="wl-main"><span class="wl-title">' + pg.t + '</span>' +
+        '<span class="wl-sub">' + sub + '<span>' + fmtTime(n.at) + '</span></span></span>' +
+        badge +
+        '<span class="wl-actions">' +
+          (n.id !== 0 ? '<span data-del="' + n.id + '" title="履歴を削除">' + TRASH + '</span>' : "") +
+          '<span data-pin="' + n.id + '" class="' + (n.pinned ? "on" : "") + '" title="固定">' + PIN + '</span>' +
+        '</span></button>';
+    });
+    panel.innerHTML = h + '</div>';
+    $("d-tree-close").addEventListener("click", function(){ treeOpen = false; renderTreePanel(); });
+    panel.querySelectorAll("[data-jump]").forEach(function(b){
+      b.addEventListener("click", function(e){
+        var t = e.target.closest("[data-toggle],[data-pin],[data-del]");
+        var id = Number(b.getAttribute("data-jump"));
+        if (t && t.hasAttribute("data-toggle") && node(id).children.length){
+          collapsed[id] = !collapsed[id]; renderTreePanel(); return;
+        }
+        if (t && t.hasAttribute("data-pin")){
+          node(id).pinned = !node(id).pinned; renderTreePanel(); return;
+        }
+        if (t && t.hasAttribute("data-del")){
+          deleteTarget = id; renderTreePanel(); return;
+        }
+        cur = id; treeOpen = false; render();
       });
-    }
+    });
   }
-
+  function deleteNodeOnly(id){
+    var n = node(id), parent = n.parent;
+    n.children.forEach(function(c){ node(c).parent = parent; });
+    var p = node(parent);
+    p.children = p.children.flatMap(function(c){ return c === id ? n.children : [c]; });
+    if (lastChild[parent] === id) lastChild[parent] = n.children[0];
+    nodes = nodes.filter(function(m){ return m.id !== id; });
+    if (cur === id) cur = parent;
+    deleteTarget = null; render();
+  }
+  function deleteBranch(id){
+    var n = node(id), parent = n.parent, gone = {};
+    (function mark(x){ gone[x] = true; node(x).children.forEach(mark); })(id);
+    var p = node(parent);
+    p.children = p.children.filter(function(c){ return c !== id; });
+    if (lastChild[parent] === id) delete lastChild[parent];
+    nodes = nodes.filter(function(m){ return !gone[m.id]; });
+    if (gone[cur]) cur = parent;
+    deleteTarget = null; render();
+  }
   function render(){
     var c = node(cur), p = PAGES[c.page];
-    $("d-addr").textContent = "paradox://" + (c.page === "home" ? "home" : c.page);
+    $("d-addr").textContent = c.page === "home" ? "" : p.u;
     $("d-tab").textContent = label(c.page);
     $("d-fav").textContent = chip(c.page);
     $("d-back").disabled = c.parent < 0;
     $("d-fwd").disabled = lastChild[c.id] === undefined;
     var branches = nodes.filter(function(n){ return n.children.length > 1; }).length;
-    $("d-dot").textContent = "・" + (nodes.length > 1 ? nodes.length - 1 : "");
+    $("d-dot").textContent = "・";
+    $("d-dot").classList.toggle("has-branch", c.children.length > 1);
     var page = $("d-page");
     if (c.page === "home"){
       var tiles = p.links.map(function(l){
@@ -704,8 +887,8 @@
       }).join("");
       page.innerHTML = '<div class="home"><img src="logo.png" alt="">' +
         '<div class="name">ParadoX</div>' +
-        '<div class="search">検索またはURLを入力<span class="go">→</span></div>' +
-        '<div class="tiles2">' + tiles + '</div></div>';
+        '<div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg><span class="go">→</span></div>' +
+        '<div class="tiles2"><span class="tile2 plus-tile" aria-hidden="true">＋</span>' + tiles + '</div></div>';
     } else {
       var links = p.links.map(function(l){
         return '<button data-link="' + l + '">' + l + ' →</button>';
@@ -766,7 +949,7 @@
     if (e.target === this){ sphereOpen = false; renderSphere(); }
   });
   $("d-reload").addEventListener("click", function(){ render(); });
-  $("d-reset").addEventListener("click", function(){ reset(); sphereOpen = false; treeOpen = false; sel = 0; render(); });
+  $("d-reset").addEventListener("click", function(){ reset(); sphereOpen = false; treeOpen = false; sel = 0; collapsed = {}; deleteTarget = null; render(); });
   render();
 
   // OS判定: お使いのOS側を先頭・強調
@@ -796,91 +979,228 @@
   "use strict";
   var $ = function(id){ return document.getElementById(id); };
 
-  /* 一時モード */
-  var tLeft = null;
-  function tRender(){
-    $("t-out").innerHTML = tLeft === null
-      ? "まだタブはありません。"
-      : '<span class="chip2">一時タブ</span> 残り' + tLeft + '日で消えます。';
+  /* 一時モード: 数字キーを押しながら＋で保持日数（既定3日、0は当日限り） */
+  var tTabs = [{left:3}];
+  function tBadge(left){
+    if (left === 0){
+      var now = new Date(), mid = new Date(now); mid.setHours(24,0,0,0);
+      return "残り" + Math.max(1, Math.ceil((mid - now) / 3600000)) + "時間";
+    }
+    return "残り" + left + "日";
   }
-  $("t-open").addEventListener("click", function(){
-    tLeft = Number($("t-days").value); tRender();
+  function tRender(msg){
+    $("t-tabs").innerHTML = tTabs.map(function(t, i){
+      return '<span class="tab' + (i === tTabs.length - 1 ? "" : " off") + '">' +
+        '<span class="fav">⌂</span><span>ホーム</span>' +
+        '<span class="badge">' + tBadge(t.left) + '</span><span class="x">×</span></span>';
+    }).join("");
+    if (msg !== undefined) $("t-out").textContent = msg;
+  }
+  var heldDigits = "";
+  $("t-browser").addEventListener("keydown", function(e){
+    if (/^[0-9]$/.test(e.key)) heldDigits += e.key;
   });
-  var tRender0 = tRender;
-  tRender = function(){
-    tRender0();
-    $("t-tab").textContent = tLeft === null ? "ホーム" : "一時タブ（残り" + tLeft + "日）";
-  };
+  $("t-browser").addEventListener("keyup", function(){ heldDigits = ""; });
+  $("t-plus").addEventListener("click", function(){
+    var days = heldDigits === "" ? 3 : Number(heldDigits);
+    tTabs.push({left:days});
+    tRender(days === 0 ? "当日限りのタブを開きました。" : "残り" + days + "日のタブを開きました。");
+  });
   $("t-next").addEventListener("click", function(){
-    if (tLeft === null) return;
-    tLeft--;
-    if (tLeft < 0){ tLeft = null; $("t-out").textContent = "期限が来て、タブごと消えました。"; }
-    else tRender();
+    var before = tTabs.length;
+    tTabs = tTabs.map(function(t){ return {left:t.left - 1}; })
+                 .filter(function(t){ return t.left >= 0; });
+    var gone = before - tTabs.length;
+    if (!tTabs.length) tTabs = [{left:3}];
+    tRender(gone ? "期限が来て" + gone + "件のタブが消えました。" : "1日進めました。");
   });
-  tRender();
+  tRender("");
 
-  /* セクション */
-  var sections = {
-    "メイン": {tabs:["ホーム","ニュース"], page:"ホーム", note:"メインセクションのタブです。"},
-    "仕事":   {tabs:["資料","メール","予定表"], page:"資料", note:"仕事セクションのタブだけが表示されています。ログイン状態もメインとは別です。"},
-    "趣味":   {tabs:["動画","掲示板"], page:"動画", note:"趣味セクションのタブだけが表示されています。"}
-  };
-  var secName = "メイン", secOpen = false;
+  /* セクション: モードの中でタブを分ける入れ物。改名・削除・作成は本物と同じ形 */
+  var sections = [
+    {name:"メイン", tabs:["ホーム","ニュース"], page:"ホーム", body:"", note:"メインセクションのタブです。"},
+    {name:"仕事", tabs:["資料","メール","予定表"], page:"資料", body:"仕事の資料です。", note:"仕事セクションのタブだけが表示されています。ログイン状態もメインとは別です。"},
+    {name:"趣味", tabs:["動画","掲示板"], page:"動画", body:"動画のページです。", note:"趣味セクションのタブだけが表示されています。"}
+  ];
+  var secIdx = 0, secOpen = false, renaming = -1;
+  var secUrls = {"ニュース":"https://example.com/news","資料":"https://example.com/docs",
+    "メール":"https://example.com/mail","予定表":"https://example.com/calendar",
+    "動画":"https://example.com/video","掲示板":"https://example.com/board"};
   function sRender(){
-    var sec = sections[secName];
-    $("s-name").textContent = secName;
+    var sec = sections[secIdx];
+    $("s-name").textContent = sec.name;
     $("s-page-title").textContent = sec.page;
-    $("s-addr").textContent = "paradox://" + (sec.page === "ホーム" ? "home" : sec.page);
+    $("s-page-body").textContent = sec.body;
+    $("s-addr").textContent = sec.page === "ホーム" ? "" : (secUrls[sec.page] || "");
     $("s-tabs").innerHTML = sec.tabs.map(function(t){
-      return '<span class="tab"' + (t === sec.page ? "" : ' style="opacity:.65"') +
-             '><span class="fav">' + t.charAt(0) + '</span><span>' + t + '</span><span class="x">×</span></span>';
+      return '<span class="tab' + (t === sec.page ? "" : " off") + '">' +
+        '<span class="fav">' + (t === "ホーム" ? "⌂" : t.charAt(0)) + '</span><span>' + t +
+        '</span><span class="x">×</span></span>';
     }).join("");
     $("s-out").textContent = sec.note;
     var panel = $("s-panel");
     panel.className = "tree-panel" + (secOpen ? " open" : "");
-    panel.innerHTML = secOpen
-      ? '<div class="cap">セクションを選択</div>' + Object.keys(sections).map(function(name){
-          return '<button data-sec="' + name + '"' + (name === secName ? ' class="cur"' : "") +
-                 '><span class="chip">⧉</span>' + name +
-                 '<span class="time">' + sections[name].tabs.length + 'タブ</span></button>';
-        }).join("") + '<button id="s-new"><span class="chip">＋</span>新しいセクション</button>'
-      : "";
-    if (secOpen){
-      var btns = panel.querySelectorAll("[data-sec]");
-      for (var i=0;i<btns.length;i++){
-        btns[i].addEventListener("click", function(){
-          secName = this.getAttribute("data-sec"); secOpen = false; sRender();
-        });
+    if (!secOpen){ panel.innerHTML = ""; renaming = -1; return; }
+    var h = '<div class="demo-panel-head"><strong>セクション</strong>' +
+      '<button class="x" id="s-close" aria-label="閉じる">×</button></div>';
+    sections.forEach(function(sc, i){
+      if (i === renaming){
+        h += '<div class="section-row2"><input class="rename-input" id="s-rename-input" value="' + sc.name + '"></div>';
+        return;
       }
-      $("s-new").addEventListener("click", function(){
-        var n = "セクション" + (Object.keys(sections).length - 2);
-        sections[n] = {tabs:["ホーム"], page:"ホーム", note:n + "のタブです。Cookieはほかのセクションとは独立しています。"};
-        secName = n; secOpen = false; sRender();
+      h += '<div class="section-row2">' +
+        '<button class="section-item2' + (i === secIdx ? " cur" : "") + '" data-sec="' + i + '">' +
+          (i === secIdx ? "✓ " : "") + sc.name +
+          '<span class="cnt">' + sc.tabs.length + 'タブ</span></button>' +
+        (i > 0 ? '<button class="sec-act" data-rename="' + i + '" title="改名">✎</button>' +
+                 '<button class="sec-act" data-del="' + i + '" title="セクションを削除">×</button>' : "") +
+        '</div>';
+    });
+    h += '<div class="create-row"><input id="s-new-name" placeholder="名前">' +
+      '<button id="s-create" title="セクションを作る">＋</button></div>';
+    panel.innerHTML = h;
+    $("s-close").addEventListener("click", function(){ secOpen = false; sRender(); });
+    panel.querySelectorAll("[data-sec]").forEach(function(b){
+      b.addEventListener("click", function(){
+        secIdx = Number(b.getAttribute("data-sec")); secOpen = false; sRender();
       });
-    }
+    });
+    panel.querySelectorAll("[data-rename]").forEach(function(b){
+      b.addEventListener("click", function(){
+        renaming = Number(b.getAttribute("data-rename")); sRender();
+        var inp = $("s-rename-input"); inp.focus(); inp.select();
+        var done = function(){
+          var v = inp.value.trim();
+          if (v) sections[renaming].name = v;
+          renaming = -1; sRender();
+        };
+        inp.addEventListener("keydown", function(e){ if (e.key === "Enter") done(); });
+        inp.addEventListener("blur", done);
+      });
+    });
+    panel.querySelectorAll("[data-del]").forEach(function(b){
+      b.addEventListener("click", function(){
+        var i = Number(b.getAttribute("data-del"));
+        var removed = sections.splice(i, 1)[0];
+        if (secIdx === i) secIdx = 0; else if (secIdx > i) secIdx--;
+        sRender();
+        $("s-out").textContent = "セクション「" + removed.name + "」を削除しました。";
+      });
+    });
+    var create = function(){
+      var v = $("s-new-name").value.trim();
+      if (!v){
+        var n = 2, names = sections.map(function(x){ return x.name; });
+        while (names.indexOf("セクション" + n) >= 0) n++;
+        v = "セクション" + n;
+      }
+      sections.push({name:v, tabs:["ホーム"], page:"ホーム", body:"",
+        note:v + "のタブです。Cookieはほかのセクションとは独立しています。"});
+      secIdx = sections.length - 1; secOpen = false; sRender();
+    };
+    $("s-create").addEventListener("click", create);
+    $("s-new-name").addEventListener("keydown", function(e){ if (e.key === "Enter") create(); });
   }
   $("s-open").addEventListener("click", function(){ secOpen = !secOpen; sRender(); });
   sRender();
 
-  /* 書庫 */
+  /* 書庫: 本アイコンで保存ダイアログ、⋮→検索でタブと一緒に検索 */
   var lib = [
-    {t:"猫のページ", m:"肉球の写真"},
-    {t:"宇宙のページ", m:"望遠鏡の候補"}
-  ], libN = 0;
-  function lRender(){
-    var q = $("l-search").value.trim();
-    $("l-list").innerHTML = lib
-      .filter(function(e){ return !q || (e.t + e.m).indexOf(q) >= 0; })
-      .map(function(e){ return "<li>" + e.t + " <small>" + e.m + "</small></li>"; })
-      .join("") || "<li><small>見つかりません。</small></li>";
+    {t:"宇宙のページ", u:"https://example.com/space", d:"星はたくさんあります。", sec:"趣味", m:"望遠鏡の候補"},
+    {t:"料理のページ", u:"https://example.com/cooking", d:"今日は何を作りますか。", sec:"", m:""}
+  ];
+  var lMode = "AND";
+  function closeLibPanels(){
+    ["l-dialog","l-menu-panel","l-search-panel"].forEach(function(id){
+      $(id).className = "tree-panel right"; $(id).innerHTML = "";
+    });
   }
-  $("l-save").addEventListener("click", function(){
-    libN++;
-    lib.unshift({t:"保存したページ" + libN, m:$("l-memo").value.trim() || "メモなし"});
-    $("l-memo").value = ""; lRender();
+  function openLibPanel(id, html){
+    closeLibPanels();
+    var el = $(id); el.className = "tree-panel right open"; el.innerHTML = html;
+    return el;
+  }
+  $("l-book").addEventListener("click", function(){
+    var existing = lib.filter(function(e){ return e.u === "https://example.com/cat"; })[0];
+    openLibPanel("l-dialog",
+      '<div class="demo-panel-head"><strong>書庫</strong>' +
+      '<button class="x" data-close aria-label="閉じる">×</button></div>' +
+      '<div class="lib-form"><div style="font-size:14.5px">猫のページ</div>' +
+      '<div class="lib-url">https://example.com/cat</div>' +
+      '<label>セクション</label><input id="l-sec" value="' + (existing ? existing.sec : "") + '">' +
+      '<label>メモ</label><textarea id="l-memo" rows="3">' + (existing ? existing.m : "") + '</textarea></div>' +
+      '<div class="dialog-actions2"><button id="l-save" class="primary">保存</button></div>');
+    $("l-dialog").querySelector("[data-close]").addEventListener("click", closeLibPanels);
+    $("l-save").addEventListener("click", function(){
+      var item = existing || {t:"猫のページ", u:"https://example.com/cat", d:"猫はよく寝ます。"};
+      item.sec = $("l-sec").value.trim(); item.m = $("l-memo").value;
+      if (!existing) lib.unshift(item);
+      closeLibPanels();
+      $("l-out").textContent = "書庫へ保存しました。";
+    });
   });
-  $("l-search").addEventListener("input", lRender);
-  lRender();
+  $("l-menu").addEventListener("click", function(){
+    openLibPanel("l-menu-panel",
+      '<div class="demo-panel-head"><strong>メニュー</strong>' +
+      '<button class="x" data-close aria-label="閉じる">×</button></div>' +
+      '<button class="menu-item2" id="l-open-search">検索<small>タブ・書庫を検索</small></button>');
+    $("l-menu-panel").querySelector("[data-close]").addEventListener("click", closeLibPanels);
+    $("l-open-search").addEventListener("click", openSearch);
+  });
+  function openSearch(){
+    openLibPanel("l-search-panel",
+      '<div class="demo-panel-head"><strong>検索</strong>' +
+      '<button class="x" data-close aria-label="閉じる">×</button></div>' +
+      '<input class="search-input2" id="l-q">' +
+      '<div class="search-opts"><label>検索先 <select id="l-scope">' +
+        '<option value="both">両方</option><option value="tabs">開いているタブ</option>' +
+        '<option value="library">書庫</option></select></label>' +
+      '<label><input type="checkbox" id="l-f-content" checked> 内容</label>' +
+      '<label><input type="checkbox" id="l-f-link" checked> リンク</label>' +
+      '<label><input type="checkbox" id="l-f-memo" checked> メモ</label>' +
+      '<span class="andor"><button id="l-and" class="on">AND</button><button id="l-or">OR</button></span></div>' +
+      '<div id="l-results"></div>');
+    $("l-search-panel").querySelector("[data-close]").addEventListener("click", closeLibPanels);
+    var run = function(){
+      var q = $("l-q").value.trim(), box = $("l-results");
+      if (!q){ box.innerHTML = ""; return; }
+      var terms = q.split(/\s+/), scope = $("l-scope").value, out = [];
+      var match = function(fields){
+        var hay = fields.join(" ");
+        return lMode === "AND"
+          ? terms.every(function(t){ return hay.indexOf(t) >= 0; })
+          : terms.some(function(t){ return hay.indexOf(t) >= 0; });
+      };
+      var fields = function(content, link, memo){
+        var f = [];
+        if ($("l-f-content").checked) f.push(content);
+        if ($("l-f-link").checked) f.push(link);
+        if ($("l-f-memo").checked) f.push(memo);
+        return f;
+      };
+      if (scope !== "library" && match(fields("猫のページ", "https://example.com/cat", "")))
+        out.push({kind:"タブ", t:"猫のページ", sub:"https://example.com/cat"});
+      if (scope !== "tabs") lib.forEach(function(e){
+        if (match(fields(e.t + " " + e.d, e.u, e.m)))
+          out.push({kind:"書庫", t:e.t, sub:(e.sec ? e.sec + " " : "") + e.u});
+      });
+      box.innerHTML = out.length ? out.map(function(r){
+        return '<div class="result2"><span class="kind">' + r.kind + '</span>' + r.t +
+          '<div class="sub2">' + r.sub + '</div></div>';
+      }).join("") : '<div class="result2">なし</div>';
+    };
+    $("l-q").addEventListener("input", run);
+    ["l-scope","l-f-content","l-f-link","l-f-memo"].forEach(function(id){
+      $(id).addEventListener("change", run);
+    });
+    $("l-and").addEventListener("click", function(){
+      lMode = "AND"; this.className = "on"; $("l-or").className = ""; run();
+    });
+    $("l-or").addEventListener("click", function(){
+      lMode = "OR"; this.className = "on"; $("l-and").className = ""; run();
+    });
+    $("l-q").focus();
+  }
 
 
   /* 機能カルーセル */
