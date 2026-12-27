@@ -177,38 +177,46 @@
   }
   .sphere-wrap.open{display:flex}
   .sphere{
-    margin-top:-72px;width:min(440px,95%);aspect-ratio:1.05;position:relative;
-    border-radius:50%;
-    background:radial-gradient(circle at 50% 32%,rgba(210,225,255,.52),rgba(120,130,255,.30) 45%,rgba(60,60,180,.32) 78%,rgba(200,220,255,.48));
+    /* 本物と同じ: 直径450px級、上3分の1はタブバーに隠れる */
+    margin-top:-150px;width:min(450px,96%);aspect-ratio:1;position:relative;flex:none;
+    border-radius:50%;clip-path:inset(33.334% 0 0 0);
+    background:radial-gradient(circle at 38% 30%,rgba(255,255,255,.36) 0%,rgba(255,255,255,.12) 20%,rgba(190,205,255,.10) 42%,rgba(70,60,180,.34) 66%,rgba(30,25,110,.60) 88%,rgba(15,12,70,.80) 100%),
+      radial-gradient(circle at 72% 84%,rgba(90,160,255,.30) 0%,rgba(90,160,255,0) 46%),
+      linear-gradient(155deg,rgba(80,65,190,.62),rgba(25,20,100,.84));
     border:1px solid rgba(255,255,255,.55);
-    box-shadow:inset 0 -26px 44px rgba(220,235,255,.35),inset 0 18px 34px rgba(255,255,255,.35),0 24px 50px rgba(5,5,45,.45);
-    backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
-    display:grid;grid-template-columns:1fr 1.25fr 1fr;align-items:center;
-    padding:8% 9%;gap:6px;
+    box-shadow:inset 0 2px 3px rgba(255,255,255,.8),inset 0 -16px 30px rgba(10,8,50,.30),0 8px 22px rgba(5,5,45,.26);
+    backdrop-filter:blur(14px) saturate(1.8);-webkit-backdrop-filter:blur(14px) saturate(1.8);
+    transform-origin:50% 34%;
+    animation:mini-lens-in .18s cubic-bezier(.22,.9,.28,1);
   }
-  .sphere::before{
-    content:"";position:absolute;left:12%;right:12%;top:50%;height:1.5px;
-    background:linear-gradient(90deg,transparent,rgba(235,242,255,.65) 18%,rgba(235,242,255,.65) 82%,transparent);
+  @keyframes mini-lens-in{
+    from{opacity:0;transform:translateY(-12px) scale(.92);filter:blur(2px) saturate(1.3)}
+    60%{opacity:1;filter:blur(0) saturate(1.1)}
+    to{opacity:1;transform:translateY(0) scale(1);filter:blur(0) saturate(1)}
   }
-  .sphere .col{display:flex;flex-direction:column;gap:13px;align-items:flex-start;position:relative;z-index:1}
-  .sphere .col::before{
-    content:"";position:absolute;left:12px;top:-8px;bottom:-8px;width:1.5px;
-    background:linear-gradient(180deg,transparent,rgba(235,242,255,.55) 20%,rgba(235,242,255,.55) 80%,transparent);
+  .mini-lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+  .mini-line{fill:none;stroke:rgba(255,255,255,.5);stroke-width:1.2}
+  .mini-line.faint{stroke:rgba(255,255,255,.28)}
+  .mini-node{
+    --fish:1;position:absolute;z-index:2;display:flex;align-items:center;justify-content:center;
+    gap:6px;padding:0 4px;text-align:center;border:none;background:none;cursor:pointer;
+    color:rgba(238,242,255,.92);line-height:1.25;
+    text-shadow:0 1px 3px rgba(10,8,50,.35);
+    transition:transform .15s cubic-bezier(.22,.9,.28,1),opacity .15s ease-out,color .15s ease-out;
   }
-  .sphere .col.center{align-items:center}
-  .sphere button{
-    border:none;background:transparent;color:rgba(240,244,255,.92);cursor:pointer;
-    font-size:14px;display:flex;align-items:center;gap:7px;padding:2px 4px;text-align:left;
-    text-shadow:0 1px 6px rgba(10,10,60,.6);
+  .mini-node:hover,.mini-node.focused{color:#fff}
+  .mini-node.selected{font-weight:700;color:#fff;text-shadow:0 1px 5px rgba(10,8,50,.4)}
+  .mini-node .chip{
+    width:calc(9px + 8px * var(--fish));height:calc(9px + 8px * var(--fish));
+    border-radius:4px;flex:none;display:flex;align-items:center;justify-content:center;
+    background:linear-gradient(135deg,#a05ff0,#3f8fe0);font-size:10px;font-weight:700;color:#fff;
+    filter:drop-shadow(0 1px 2px rgba(10,8,50,.3));
   }
-  .sphere button:hover{color:#fff;text-decoration:underline}
-  .sphere button.cur{font-size:21px;font-weight:800;color:#fff;cursor:default;text-decoration:none}
-  .sphere .chip{
-    width:18px;height:18px;border-radius:5px;flex:none;display:flex;align-items:center;justify-content:center;
-    background:linear-gradient(135deg,#a05ff0,#3f8fe0);font-size:10.5px;font-weight:700;color:#fff;
+  .mini-node .mini-title{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mini-node.selected .mini-title{
+    white-space:normal;overflow:hidden;display:-webkit-box;
+    -webkit-line-clamp:2;-webkit-box-orient:vertical;
   }
-  .sphere button.cur .chip{width:22px;height:22px;font-size:12px}
-  .sphere .empty{color:rgba(235,240,255,.55);font-size:12.5px}
   .demo-foot{
     display:flex;justify-content:space-between;align-items:center;gap:12px;
     padding:10px 16px;border-top:1px solid var(--line);
@@ -303,7 +311,6 @@
     .panel{grid-template-columns:1fr;padding:24px;gap:16px}
   }
   .demo:focus{outline:2px solid rgba(159,216,255,.8);outline-offset:3px}
-  .sphere button.sel{color:#fff;text-decoration:underline;text-underline-offset:4px}
   /* 本来のツリーパネル（・で開く） */
   .tree-panel{
     position:absolute;left:50%;transform:translateX(-50%);top:112px;z-index:4;
@@ -726,47 +733,125 @@
   function label(page){ return PAGES[page].t.replace("のページ",""); }
   function chip(page){ return page === "home" ? "⌂" : label(page).charAt(0); }
 
-  function sphereCol(ids, cls){
-    var h = '<div class="col ' + cls + '">';
-    if (!ids.length) h += '<span class="empty">—</span>';
-    ids.forEach(function(id){
-      var n = node(id);
-      h += '<button data-jump="' + id + '" class="' + (id === cur ? "cur" : "") + (id === sel ? " sel" : "") + '">' +
-           '<span class="chip">' + chip(n.page) + '</span>' + label(n.page) + '</button>';
-    });
-    return h + '</div>';
-  }
-  function renderSphere(){
-    var c = node(cur);
-    var parent = c.parent >= 0 ? node(c.parent) : null;
+  /* 魚眼ミニツリー: 本物と同じく、選択ノードが常に中央列・2行目で
+     最大になり、移動のたびに近傍が再中心化する。左=親とその兄弟、
+     中央=選択とその兄弟、右=進む先の子とその兄弟。各列は
+     [上, アンカー, 下, 下2] の4行窓。 */
+  var hoverTimer = null, hoverLockUntil = 0, edgePress = null, edgeTimer = null;
+  function miniColumns(focusId){
+    function windowOf(siblings, anchorId){
+      var at = siblings.indexOf(anchorId);
+      if (at < 0) return {items:[null,null,null,null], anchorId:null};
+      return {items:[siblings[at-1] ?? null, anchorId, siblings[at+1] ?? null, siblings[at+2] ?? null],
+              anchorId:anchorId};
+    }
+    var f = node(focusId);
+    var parent = f.parent >= 0 ? node(f.parent) : null;
     var grand = parent && parent.parent >= 0 ? node(parent.parent) : null;
-    var left = grand ? grand.children.slice() : (parent ? [parent.id] : []);
-    var center = parent ? parent.children.slice() : [c.id];
-    var right = c.children.slice();
-    $("d-sphere").innerHTML = sphereCol(left,"left") + sphereCol(center,"center") + sphereCol(right,"right");
-    // 本物と同じく、今の行が球の真ん中に来るよう各列をずらす
-    var cols = $("d-sphere").children, rowH = 36;
-    var targets = [
-      parent ? left.indexOf(parent.id) : -1,
-      center.indexOf(c.id),
-      right.length ? 0 : -1
-    ];
-    var lists = [left, center, right];
-    for (var ci=0; ci<3; ci++){
-      if (targets[ci] < 0 || !lists[ci].length) continue;
-      var mid = (lists[ci].length - 1) / 2;
-      cols[ci].style.transform = "translateY(" + ((mid - targets[ci]) * rowH) + "px)";
-    }
-    $("d-sphere-wrap").className = "sphere-wrap" + (sphereOpen ? " open" : "");
-    var btns = $("d-sphere").querySelectorAll("[data-jump]");
-    for (var i=0;i<btns.length;i++){
-      btns[i].addEventListener("click", function(){
-        cur = Number(this.getAttribute("data-jump"));
-        sphereOpen = false; render();
-      });
-    }
+    var left = parent
+      ? windowOf(grand ? grand.children : [parent.id], parent.id)
+      : {items:[null,null,null,null], anchorId:null};
+    var centre = windowOf(parent ? parent.children : [f.id], f.id);
+    var nextId = f.children.length
+      ? (lastChild[f.id] !== undefined && node(lastChild[f.id]) ? lastChild[f.id] : f.children[0])
+      : null;
+    var right = nextId !== null
+      ? windowOf(f.children, nextId)
+      : {items:[null,null,null,null], anchorId:null};
+    return [left, centre, right];
   }
-
+  function fishScale(colDist, rowDist){
+    var d = Math.abs(colDist) * 1.05 + Math.abs(rowDist) * 0.5;
+    return Math.max(0.36, 1 / (1 + d * 0.38));
+  }
+  function trunc(t, max){ return t.length > max ? t.slice(0, max - 1) + "…" : t; }
+  function renderSphere(){
+    var box = $("d-sphere");
+    $("d-sphere-wrap").className = "sphere-wrap" + (sphereOpen ? " open" : "");
+    if (!sphereOpen){ box.innerHTML = ""; return; }
+    var diameter = 450, unit = 1, radius = diameter / 2;
+    var rowY = [0.425, 0.525, 0.625, 0.71].map(function(f){ return f * diameter; });
+    var colX = [0.2, 0.5, 0.8].map(function(f){ return f * diameter; });
+    var colW = [0.28, 0.58, 0.28].map(function(f){ return f * diameter; });
+    var columns = miniColumns(sel);
+    /* FLIP: 前の位置から滑らかに寄せる（本物と同じ0.22s） */
+    var prevRects = {};
+    box.querySelectorAll(".mini-node").forEach(function(n){
+      prevRects[n.getAttribute("data-node-id")] = n.getBoundingClientRect();
+    });
+    var hadPrev = Object.keys(prevRects).length > 0;
+    var lines = "";
+    columns.forEach(function(column, ci){
+      var live = column.items.map(function(id, ri){ return id !== null ? ri : -1; })
+                             .filter(function(ri){ return ri >= 0; });
+      if (live.length > 1)
+        lines += '<path class="mini-line faint" d="M' + colX[ci] + ' ' + rowY[live[0]] +
+                 ' L' + colX[ci] + ' ' + rowY[live[live.length-1]] + '"/>';
+    });
+    if (columns[0].anchorId !== null)
+      lines += '<path class="mini-line" d="M' + colX[0] + ' ' + rowY[1] + ' L' + colX[1] + ' ' + rowY[1] + '"/>';
+    if (columns[2].anchorId !== null)
+      lines += '<path class="mini-line" d="M' + colX[1] + ' ' + rowY[1] + ' L' + colX[2] + ' ' + rowY[1] + '"/>';
+    var h = '<svg class="mini-lines" viewBox="0 0 ' + diameter + ' ' + diameter + '" aria-hidden="true">' + lines + '</svg>';
+    columns.forEach(function(column, ci){
+      column.items.forEach(function(id, ri){
+        if (id === null) return;
+        var n = node(id), selected = ci === 1 && ri === 1, anchor = ri === 1;
+        var scale = fishScale(ci - 1, ri - 1);
+        var w = colW[ci], hh = selected ? 74 : 40;
+        var fontPx = selected ? 22.5 : (ci === 1 || anchor ? 15.5 : 12.5);
+        var dx = (colX[ci] - radius) / radius, dy = (rowY[ri] - radius) / radius;
+        var transform = 'perspective(620px) rotateY(' + (-dx * 24).toFixed(1) + 'deg) rotateX(' +
+          (dy * 13).toFixed(1) + 'deg) scaleX(' +
+          (1 - Math.abs(dx) * 0.16 - Math.abs(ri - 1) * 0.02).toFixed(3) + ')';
+        var maxChars = selected ? 24 : ci === 1 ? 14 : 7;
+        h += '<button class="mini-node' + (id === cur ? " current" : "") +
+          (id === sel ? " focused" : "") + (selected ? " selected" : "") +
+          '" data-node-id="' + id + '" style="left:' + (colX[ci] - w/2) + 'px;top:' +
+          (rowY[ri] - hh/2) + 'px;width:' + w + 'px;height:' + hh + 'px;font-size:' +
+          fontPx + 'px;opacity:' + (selected ? 1 : 0.62 + 0.38 * scale) +
+          ';--fish:' + scale + ';transform:' + transform + '">' +
+          '<span class="chip">' + chip(n.page) + '</span>' +
+          '<span class="mini-title">' + trunc(PAGES[n.page].t, maxChars) + '</span></button>';
+      });
+    });
+    box.innerHTML = h;
+    box.querySelectorAll(".mini-node").forEach(function(b){
+      var id = Number(b.getAttribute("data-node-id"));
+      b.addEventListener("mouseenter", function(){
+        clearTimeout(hoverTimer);
+        if (id === sel || Date.now() < hoverLockUntil) return;
+        hoverTimer = setTimeout(function(){
+          if (!sphereOpen || sel === id) return;
+          sel = id; hoverLockUntil = Date.now() + 280; renderSphere();
+        }, 90);
+      });
+      b.addEventListener("click", function(){
+        cur = id; sphereOpen = false; render();
+      });
+      if (b.animate){
+        var base = b.style.transform, prev = prevRects[id];
+        if (prev){
+          var now = b.getBoundingClientRect();
+          var ddx = prev.left + prev.width/2 - (now.left + now.width/2);
+          var ddy = prev.top + prev.height/2 - (now.top + now.height/2);
+          var sx = Math.max(0.4, Math.min(2.2, prev.width / Math.max(1, now.width)));
+          var sy = Math.max(0.4, Math.min(2.2, prev.height / Math.max(1, now.height)));
+          if (Math.abs(ddx) > 1 || Math.abs(ddy) > 1 || Math.abs(sx - 1) > 0.03){
+            b.animate([
+              {transform:'translate(' + ddx + 'px,' + ddy + 'px) scale(' + sx + ',' + sy + ') ' + base},
+              {transform:base}
+            ], {duration:220, easing:'cubic-bezier(.22,.9,.28,1)'});
+          }
+        } else if (hadPrev){
+          b.animate([
+            {opacity:0, transform:'translateY(8px) scale(.92) ' + base},
+            {opacity:b.style.opacity, transform:base}
+          ], {duration:200, easing:'cubic-bezier(.22,.9,.28,1)'});
+        }
+      }
+    });
+  }
   var collapsed = {}, deleteTarget = null;
   function fmtTime(ts){
     var d = new Date(ts);
@@ -928,18 +1013,55 @@
       sphereOpen = false; treeOpen = false; renderSphere(); renderTreePanel();
     } else if (sphereOpen && e.key.indexOf("Arrow") === 0){
       e.preventDefault();
-      var n = node(sel);
-      if (e.key === "ArrowUp" || e.key === "ArrowDown"){
+      var dir = e.key.slice(5).toLowerCase();
+      if (dir === "up" || dir === "down"){
+        var n = node(sel);
         var sibs = n.parent >= 0 ? node(n.parent).children : [n.id];
-        var idx = sibs.indexOf(sel);
-        idx = (idx + (e.key === "ArrowDown" ? 1 : sibs.length - 1)) % sibs.length;
-        sel = sibs[idx];
-      } else if (e.key === "ArrowLeft" && n.parent >= 0){
-        sel = n.parent;
-      } else if (e.key === "ArrowRight" && n.children.length){
-        sel = lastChild[sel] !== undefined ? lastChild[sel] : n.children[0];
+        var at = sibs.indexOf(sel);
+        var atEdge = sibs.length < 2 || (dir === "up" ? at <= 0 : at >= sibs.length - 1);
+        if (atEdge){
+          /* 本物と同じ: 端では1回目で構えて、少し待って反対端へ回る。
+             素早く2回押すと他タブのツリーへ（デモは1タブなので何も起きない） */
+          var now = Date.now();
+          if (edgePress && edgePress.dir === dir && edgePress.focusId === sel && now - edgePress.at < 600){
+            clearTimeout(edgeTimer); edgePress = null;
+            return;
+          }
+          clearTimeout(edgeTimer);
+          edgePress = {dir:dir, focusId:sel, at:now};
+          if (sibs.length >= 2){
+            var armed = edgePress, from = sel;
+            edgeTimer = setTimeout(function(){
+              if (!sphereOpen || edgePress !== armed || sel !== from) return;
+              edgePress = null;
+              sel = sibs[(at + (dir === "down" ? 1 : sibs.length - 1)) % sibs.length];
+              renderSphere();
+            }, 550);
+          }
+          return;
+        }
+        clearTimeout(edgeTimer); edgePress = null;
+        sel = sibs[at + (dir === "down" ? 1 : -1)];
+        renderSphere();
+      } else {
+        clearTimeout(edgeTimer); edgePress = null;
+        var columns = miniColumns(sel);
+        var ci = columns.findIndex(function(c){ return c.items.indexOf(sel) >= 0; });
+        var next = columns[ci + (dir === "right" ? 1 : -1)];
+        if (next){
+          if (next.items[1] !== null) sel = next.items[1];
+          else {
+            var row = columns[ci].items.indexOf(sel), best = null, bestDist = Infinity;
+            next.items.forEach(function(id, i){
+              if (id === null) return;
+              var d = Math.abs(i - row);
+              if (d < bestDist){ bestDist = d; best = id; }
+            });
+            if (best !== null) sel = best;
+          }
+        }
+        renderSphere();
       }
-      renderSphere();
     } else if (sphereOpen && e.key === "Enter"){
       e.preventDefault();
       cur = sel; sphereOpen = false; render();
