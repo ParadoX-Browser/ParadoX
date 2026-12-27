@@ -106,7 +106,7 @@
     display:flex;align-items:center;gap:12px;padding:6px 12px 9px;
     background:linear-gradient(180deg,rgba(16,20,90,.88),rgba(20,30,110,.78));
     border-bottom:1px solid rgba(140,190,255,.5);
-    font-size:13px;overflow-x:auto;white-space:nowrap;
+    font-size:13px;overflow-x:auto;white-space:nowrap;scrollbar-width:none;
   }
   .modes{display:flex;border:1px solid rgba(255,255,255,.35);border-radius:999px;overflow:hidden;flex:none}
   .modes span{padding:4px 14px;color:var(--ink-dim)}
@@ -302,6 +302,54 @@
   @media (max-width:720px){
     .panel{grid-template-columns:1fr;padding:24px;gap:16px}
   }
+  .demo:focus{outline:2px solid rgba(159,216,255,.8);outline-offset:3px}
+  .sphere button.sel{color:#fff;text-decoration:underline;text-underline-offset:4px}
+  /* 本来のツリーパネル（・で開く） */
+  .tree-panel{
+    position:absolute;left:50%;transform:translateX(-50%);top:112px;z-index:4;
+    width:min(430px,92%);max-height:300px;overflow:auto;display:none;
+    background:linear-gradient(180deg,rgba(30,24,95,.92),rgba(18,24,90,.92));
+    border:1px solid rgba(255,255,255,.45);border-radius:8px;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 22px 48px rgba(5,5,45,.5);
+    backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+    padding:14px 18px;
+  }
+  .tree-panel.open{display:block}
+  .tree-panel .cap{color:var(--ink-dim);font-size:12.5px;margin-bottom:8px}
+  .tree-panel button{
+    display:flex;align-items:center;gap:8px;width:100%;text-align:left;
+    border:none;background:transparent;color:rgba(238,242,255,.92);cursor:pointer;
+    font-size:14.5px;padding:5px 6px;border-radius:5px;
+  }
+  .tree-panel button:hover{background:rgba(255,255,255,.14)}
+  .tree-panel button.cur{color:#fff;font-weight:800;background:rgba(120,160,255,.25)}
+  .tree-panel .chip{
+    width:18px;height:18px;border-radius:5px;flex:none;display:flex;align-items:center;justify-content:center;
+    background:linear-gradient(135deg,#a05ff0,#3f8fe0);font-size:10.5px;font-weight:700;color:#fff;
+  }
+  .tree-panel .time{margin-left:auto;color:var(--ink-dim);font-size:12px}
+  /* 機能2〜4: ブラウザUIそのままのミニウィンドウ */
+  .mini-browser{
+    border:1px solid rgba(255,255,255,.4);border-radius:9px;overflow:hidden;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 16px 38px rgba(8,8,50,.35);
+    text-align:left;
+  }
+  .mini-browser .demo-head{padding:7px 10px}
+  .mini-browser .demo-head button{width:30px;height:30px;font-size:14px}
+  .mini-browser .demo-head button.dot{width:35px;height:35px;font-size:12px}
+  .mini-browser .addr{padding:6px 14px;font-size:12.5px}
+  .mini-browser .demo-tabs{padding:5px 10px 7px;font-size:12.5px}
+  .mini-browser .modes span{padding:3px 11px}
+  .mini-browser .tab{min-width:120px;padding:4px 10px}
+  .demo-tabs::-webkit-scrollbar{display:none}
+  .mini-page{
+    padding:20px 22px;min-height:170px;
+    background:
+      radial-gradient(520px 280px at 88% 0%, rgba(64,180,255,.45), transparent 60%),
+      radial-gradient(460px 320px at 0% 100%, rgba(150,80,255,.45), transparent 60%),
+      linear-gradient(150deg,#241259,#33227e 45%,#17479e 85%);
+  }
+  .mini-page h4{font-size:18px;margin-bottom:12px;color:#fff}
   .downloads{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
   .dl{
     background:var(--glass);border:1px solid var(--line);border-radius:var(--radius);
@@ -384,7 +432,7 @@
     <p class="sub">戻る／進むに「世界線」を持つブラウザです。戻った地点から別のページへ進んでも、元の分岐はそのまま残ります。</p>
     <h2 style="text-align:left;margin:34px auto 0;max-width:920px">機能1：世界線ツリー</h2>
 
-    <div class="demo" id="demo" aria-label="ParadoXの分岐を体験できるデモ">
+    <div class="demo" id="demo" tabindex="0" aria-label="ParadoXの分岐を体験できるデモ。クリックしてTabキーで魚眼ミニツリーが開きます">
       <div class="demo-head">
         <button id="d-back" aria-label="戻る">←</button>
         <button id="d-dot" class="dot" aria-label="ツリーを開く">・</button>
@@ -408,8 +456,9 @@
       <div class="sphere-wrap" id="d-sphere-wrap">
         <div class="sphere" id="d-sphere"></div>
       </div>
+      <div class="tree-panel" id="d-tree-panel"></div>
       <div class="demo-foot">
-        <span id="d-hint">リンクを辿って、←で戻って、別のリンクへ進んでみてください。</span>
+        <span id="d-hint">リンクを辿って、←で戻って、別のリンクへ進んでみてください。・でツリー、デモをクリックしてTabキーで魚眼ミニツリーが開きます。</span>
         <button id="d-reset">最初から</button>
       </div>
     </div>
@@ -425,29 +474,51 @@
           <h3>機能2：一時モード</h3>
           <p>通常モードとシークレットモードの間にあるモードです。保持日数を決めると、期限でタブごと消えます。数字キー＋「＋」で日数を指定して開けます。</p>
         </div>
-        <div class="try">
-          <div class="row">
-            <label>保持日数
-              <select id="t-days"><option value="0">0日（当日限り）</option><option value="1">1日</option><option value="3" selected>3日</option><option value="7">7日</option></select>
-            </label>
-            <button id="t-open">一時タブを開く</button>
-            <button class="ghost" id="t-next">1日進める</button>
+        <div class="mini-browser">
+          <div class="demo-head">
+            <button disabled>←</button><button class="dot">・</button><button disabled>→</button>
+            <div class="addr">paradox://home</div>
           </div>
-          <div class="out" id="t-out">まだタブはありません。</div>
+          <div class="demo-tabs">
+            <div class="modes"><span>シークレット</span><span>通常</span><span class="on">一時</span></div>
+            <span class="section">⧉ メイン ▾</span><span class="plus">＋</span>
+            <div class="tab"><span class="fav">⌂</span><span id="t-tab">ホーム</span><span class="x">×</span></div>
+          </div>
+          <div class="mini-page try">
+            <h4>一時モードのタブ</h4>
+            <div class="row">
+              <label>保持日数
+                <select id="t-days"><option value="0">0日（当日限り）</option><option value="1">1日</option><option value="3" selected>3日</option><option value="7">7日</option></select>
+              </label>
+              <button id="t-open">一時タブを開く</button>
+              <button class="ghost" id="t-next">1日進める</button>
+            </div>
+            <div class="out" id="t-out">まだタブはありません。</div>
+          </div>
         </div>
       </div>
       <div class="panel reveal">
         <div class="panel-text">
           <svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7.5" height="7.5" rx="1.5"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="1.5"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="1.5"/><rect x="13" y="13" width="7.5" height="7.5" rx="1.5"/></svg>
-          <h3>機能3：セクション別Cookie</h3>
-          <p>セクションごとにCookieを分離します。同じサイトへ別アカウントで同時にログインできます。共有したいセクション同士は、ドラッグで同じ枠に入れられます。</p>
+          <h3>機能3：セクション</h3>
+          <p>モードの中で、タブを用途ごとに分ける入れ物です。セクションを切り替えると、そのセクションのタブだけが表示されます。Cookieとログイン状態は既定でセクションごとに独立していて、「…」→「Cookie」でセクションをドラッグすると、共有する枠を変更できます。</p>
         </div>
-        <div class="try">
-          <div class="row">
-            <span class="seg"><button id="s-main" class="on">メイン</button><button id="s-sub">サブ</button></span>
-            <button class="ghost" id="s-switch">アカウントを切り替える</button>
+        <div class="mini-browser" style="position:relative">
+          <div class="demo-head">
+            <button disabled>←</button><button class="dot">・</button><button disabled>→</button>
+            <div class="addr" id="s-addr">paradox://home</div>
           </div>
-          <div class="out" id="s-out"></div>
+          <div class="demo-tabs">
+            <div class="modes"><span>シークレット</span><span class="on">通常</span><span>一時</span></div>
+            <button class="section" id="s-open" style="border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:var(--ink);border-radius:999px;padding:4px 14px;cursor:pointer;font:inherit">⧉ <span id="s-name">メイン</span> ▾</button>
+            <span class="plus">＋</span>
+            <span id="s-tabs" style="display:flex;gap:8px"></span>
+          </div>
+          <div class="mini-page try" style="min-height:250px">
+            <h4 id="s-page-title">ホーム</h4>
+            <div class="out" id="s-out" style="margin-top:0"></div>
+          </div>
+          <div class="tree-panel" id="s-panel" style="top:96px;max-height:none"></div>
         </div>
       </div>
       <div class="panel reveal">
@@ -456,11 +527,23 @@
           <h3>機能4：書庫</h3>
           <p>ページ本文は保存せず、タイトル・説明・メモだけを残します。ホームからタブと一緒に検索できます。</p>
         </div>
-        <div class="try">
-          <input id="l-memo" placeholder="メモ（例: あとで読む）">
-          <div class="row"><button id="l-save">今のページを書庫へ</button></div>
-          <input id="l-search" placeholder="書庫を検索" style="margin-top:10px">
-          <ul id="l-list"></ul>
+        <div class="mini-browser">
+          <div class="demo-head">
+            <button disabled>←</button><button class="dot">・</button><button disabled>→</button>
+            <div class="addr">paradox://library</div>
+          </div>
+          <div class="demo-tabs">
+            <div class="modes"><span>シークレット</span><span class="on">通常</span><span>一時</span></div>
+            <span class="section">⧉ メイン ▾</span><span class="plus">＋</span>
+            <div class="tab"><span class="fav">書</span><span>書庫</span><span class="x">×</span></div>
+          </div>
+          <div class="mini-page try">
+            <h4>書庫</h4>
+            <input id="l-search" placeholder="書庫を検索">
+            <ul id="l-list"></ul>
+            <input id="l-memo" placeholder="メモ（例: あとで読む）" style="margin-top:12px">
+            <div class="row"><button id="l-save">今のページを書庫へ</button></div>
+          </div>
         </div>
       </div>
     </div>
@@ -537,7 +620,7 @@
   }
   var $ = function(id){ return document.getElementById(id); };
 
-  var sphereOpen = false;
+  var sphereOpen = false, treeOpen = false, sel = 0;
   function label(page){ return PAGES[page].t.replace("のページ",""); }
   function chip(page){ return page === "home" ? "⌂" : label(page).charAt(0); }
 
@@ -546,7 +629,7 @@
     if (!ids.length) h += '<span class="empty">—</span>';
     ids.forEach(function(id){
       var n = node(id);
-      h += '<button data-jump="' + id + '"' + (id === cur ? ' class="cur"' : "") + '>' +
+      h += '<button data-jump="' + id + '" class="' + (id === cur ? "cur" : "") + (id === sel ? " sel" : "") + '">' +
            '<span class="chip">' + chip(n.page) + '</span>' + label(n.page) + '</button>';
     });
     return h + '</div>';
@@ -582,6 +665,29 @@
     }
   }
 
+  function renderTreePanel(){
+    var panel = $("d-tree-panel");
+    panel.className = "tree-panel" + (treeOpen ? " open" : "");
+    if (!treeOpen){ panel.innerHTML = ""; return; }
+    var h = '<div class="cap">ツリー（押すとその世界線へ跳べます）</div>';
+    (function walk(id, depth){
+      var n = node(id);
+      h += '<button data-jump="' + id + '"' + (id === cur ? ' class="cur"' : "") +
+           ' style="padding-left:' + (6 + depth * 22) + 'px">' +
+           '<span class="chip">' + chip(n.page) + '</span>' + label(n.page) +
+           '<span class="time">' + (id === cur ? "今ここ" : "") + '</span></button>';
+      n.children.forEach(function(c){ walk(c, depth + 1); });
+    })(0, 0);
+    panel.innerHTML = h;
+    var btns = panel.querySelectorAll("[data-jump]");
+    for (var i=0;i<btns.length;i++){
+      btns[i].addEventListener("click", function(){
+        cur = Number(this.getAttribute("data-jump"));
+        treeOpen = false; render();
+      });
+    }
+  }
+
   function render(){
     var c = node(cur), p = PAGES[c.page];
     $("d-addr").textContent = "paradox://" + (c.page === "home" ? "home" : c.page);
@@ -611,10 +717,10 @@
     for (var i=0;i<lb.length;i++){
       lb[i].addEventListener("click", function(){ go(this.getAttribute("data-link")); });
     }
-    renderSphere();
+    renderSphere(); renderTreePanel();
     $("d-hint").textContent = branches
-      ? "分岐が" + branches + "か所できました。中央の・を押すと球状ツリーが開き、どの世界線へも跳べます。"
-      : "リンクを辿って、←で戻って、別のリンクへ進んでみてください。";
+      ? "分岐が" + branches + "か所できました。・でツリー、Tabキーで魚眼ミニツリー（矢印で移動、Enterで跳ぶ）が開きます。"
+      : "リンクを辿って、←で戻って、別のリンクへ進んでみてください。・でツリー、デモをクリックしてTabキーで魚眼ミニツリーが開きます。";
   }
   $("d-back").addEventListener("click", function(){
     var c = node(cur);
@@ -625,13 +731,42 @@
     if (lc !== undefined){ cur = lc; render(); }
   });
   $("d-dot").addEventListener("click", function(){
-    sphereOpen = !sphereOpen; renderSphere();
+    treeOpen = !treeOpen; sphereOpen = false; renderSphere(); renderTreePanel();
+  });
+  // Tab操作: デモにフォーカスがあるとき、Tabで魚眼、矢印で移動、Enterで跳ぶ、Escで閉じる
+  $("demo").addEventListener("mousedown", function(){ this.focus({preventScroll:true}); });
+  $("demo").addEventListener("keydown", function(e){
+    if (e.key === "Tab"){
+      e.preventDefault();
+      sphereOpen = !sphereOpen; treeOpen = false;
+      if (sphereOpen) sel = cur;
+      renderSphere(); renderTreePanel();
+    } else if (e.key === "Escape"){
+      sphereOpen = false; treeOpen = false; renderSphere(); renderTreePanel();
+    } else if (sphereOpen && e.key.indexOf("Arrow") === 0){
+      e.preventDefault();
+      var n = node(sel);
+      if (e.key === "ArrowUp" || e.key === "ArrowDown"){
+        var sibs = n.parent >= 0 ? node(n.parent).children : [n.id];
+        var idx = sibs.indexOf(sel);
+        idx = (idx + (e.key === "ArrowDown" ? 1 : sibs.length - 1)) % sibs.length;
+        sel = sibs[idx];
+      } else if (e.key === "ArrowLeft" && n.parent >= 0){
+        sel = n.parent;
+      } else if (e.key === "ArrowRight" && n.children.length){
+        sel = lastChild[sel] !== undefined ? lastChild[sel] : n.children[0];
+      }
+      renderSphere();
+    } else if (sphereOpen && e.key === "Enter"){
+      e.preventDefault();
+      cur = sel; sphereOpen = false; render();
+    }
   });
   $("d-sphere-wrap").addEventListener("click", function(e){
     if (e.target === this){ sphereOpen = false; renderSphere(); }
   });
   $("d-reload").addEventListener("click", function(){ render(); });
-  $("d-reset").addEventListener("click", function(){ reset(); sphereOpen = false; render(); });
+  $("d-reset").addEventListener("click", function(){ reset(); sphereOpen = false; treeOpen = false; sel = 0; render(); });
   render();
 
   // OS判定: お使いのOS側を先頭・強調
@@ -671,6 +806,11 @@
   $("t-open").addEventListener("click", function(){
     tLeft = Number($("t-days").value); tRender();
   });
+  var tRender0 = tRender;
+  tRender = function(){
+    tRender0();
+    $("t-tab").textContent = tLeft === null ? "ホーム" : "一時タブ（残り" + tLeft + "日）";
+  };
   $("t-next").addEventListener("click", function(){
     if (tLeft === null) return;
     tLeft--;
@@ -679,19 +819,47 @@
   });
   tRender();
 
-  /* セクション別Cookie */
-  var sec = "main", accounts = {main:"アカウントA", sub:"アカウントB"};
+  /* セクション */
+  var sections = {
+    "メイン": {tabs:["ホーム","ニュース"], page:"ホーム", note:"メインセクションのタブです。"},
+    "仕事":   {tabs:["資料","メール","予定表"], page:"資料", note:"仕事セクションのタブだけが表示されています。ログイン状態もメインとは別です。"},
+    "趣味":   {tabs:["動画","掲示板"], page:"動画", note:"趣味セクションのタブだけが表示されています。"}
+  };
+  var secName = "メイン", secOpen = false;
   function sRender(){
-    $("s-main").className = sec === "main" ? "on" : "";
-    $("s-sub").className = sec === "sub" ? "on" : "";
-    $("s-out").innerHTML = (sec === "main" ? "メイン" : "サブ") +
-      'セクションでは、同じサイトに <strong>' + accounts[sec] + '</strong> でログイン中です。';
+    var sec = sections[secName];
+    $("s-name").textContent = secName;
+    $("s-page-title").textContent = sec.page;
+    $("s-addr").textContent = "paradox://" + (sec.page === "ホーム" ? "home" : sec.page);
+    $("s-tabs").innerHTML = sec.tabs.map(function(t){
+      return '<span class="tab"' + (t === sec.page ? "" : ' style="opacity:.65"') +
+             '><span class="fav">' + t.charAt(0) + '</span><span>' + t + '</span><span class="x">×</span></span>';
+    }).join("");
+    $("s-out").textContent = sec.note;
+    var panel = $("s-panel");
+    panel.className = "tree-panel" + (secOpen ? " open" : "");
+    panel.innerHTML = secOpen
+      ? '<div class="cap">セクションを選択</div>' + Object.keys(sections).map(function(name){
+          return '<button data-sec="' + name + '"' + (name === secName ? ' class="cur"' : "") +
+                 '><span class="chip">⧉</span>' + name +
+                 '<span class="time">' + sections[name].tabs.length + 'タブ</span></button>';
+        }).join("") + '<button id="s-new"><span class="chip">＋</span>新しいセクション</button>'
+      : "";
+    if (secOpen){
+      var btns = panel.querySelectorAll("[data-sec]");
+      for (var i=0;i<btns.length;i++){
+        btns[i].addEventListener("click", function(){
+          secName = this.getAttribute("data-sec"); secOpen = false; sRender();
+        });
+      }
+      $("s-new").addEventListener("click", function(){
+        var n = "セクション" + (Object.keys(sections).length - 2);
+        sections[n] = {tabs:["ホーム"], page:"ホーム", note:n + "のタブです。Cookieはほかのセクションとは独立しています。"};
+        secName = n; secOpen = false; sRender();
+      });
+    }
   }
-  $("s-main").addEventListener("click", function(){ sec = "main"; sRender(); });
-  $("s-sub").addEventListener("click", function(){ sec = "sub"; sRender(); });
-  $("s-switch").addEventListener("click", function(){
-    accounts[sec] = accounts[sec] === "アカウントA" ? "アカウントB" : "アカウントA"; sRender();
-  });
+  $("s-open").addEventListener("click", function(){ secOpen = !secOpen; sRender(); });
   sRender();
 
   /* 書庫 */
