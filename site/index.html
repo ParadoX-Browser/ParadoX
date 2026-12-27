@@ -66,32 +66,72 @@
 
   /* ---- demo ---- */
   .demo{
-    margin:34px auto 0;max-width:920px;text-align:left;
+    position:relative;
+    margin:16px auto 0;max-width:920px;text-align:left;
     background:var(--glass);border:1px solid var(--line);border-radius:10px;
     backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
     box-shadow:inset 0 1px 0 rgba(255,255,255,.32),0 24px 56px rgba(8,8,50,.38);
     overflow:hidden;
   }
+  /* 本物のParadoXのクロームに寄せた見た目 */
   .demo-head{
-    display:flex;align-items:center;gap:8px;padding:10px 12px;
-    border-bottom:1px solid var(--line);background:rgba(10,12,50,.28);
+    display:flex;align-items:center;gap:7px;padding:9px 12px;
+    background:linear-gradient(180deg,rgba(24,16,80,.88),rgba(16,20,90,.88));
   }
   .demo-head button{
-    border:1px solid var(--line);background:var(--glass);color:var(--ink);
-    border-radius:var(--radius);width:40px;height:34px;font-size:17px;cursor:pointer;line-height:1;
+    border:1px solid rgba(255,255,255,.35);color:var(--ink);
+    background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.35),rgba(255,255,255,.08) 65%);
+    border-radius:50%;width:36px;height:36px;font-size:16px;cursor:pointer;line-height:1;flex:none;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 3px 8px rgba(5,5,40,.35);
   }
-  .demo-head button:hover:not(:disabled){background:var(--glass-strong)}
+  .demo-head button:hover:not(:disabled){filter:brightness(1.25)}
   .demo-head button:disabled{opacity:.32;cursor:default}
-  .demo-head button.dot{color:var(--accent);font-weight:700}
-  .demo-head button.dot.open{background:linear-gradient(120deg,#7a4fe0,#2f7fe0);color:#fff}
-  .addr{
-    flex:1;background:rgba(8,10,40,.45);color:#cfe6ff;border:1px solid var(--line);
-    border-radius:999px;padding:6px 16px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  .demo-head button.dot{
+    width:42px;height:42px;font-weight:700;color:#fff;font-size:13px;
+    background:radial-gradient(circle at 35% 28%,#cfe9ff 0%,#7a9fff 38%,#6a3fe0 78%,#3a1a9e 100%);
+    border-color:rgba(255,255,255,.6);
   }
-  .demo-body{display:grid;grid-template-columns:1.25fr 1fr;min-height:300px}
-  .page{padding:26px 28px}
-  .page h3{font-size:24px;margin-bottom:6px}
-  .page p{color:var(--ink-dim);font-size:14.5px;margin-bottom:20px}
+  .addr{
+    flex:1;background:rgba(8,10,40,.55);color:#e6efff;border:1px solid rgba(255,255,255,.35);
+    border-radius:999px;padding:8px 18px;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    box-shadow:inset 0 2px 6px rgba(0,0,30,.45);
+  }
+  .demo-head .side{
+    border:1px solid rgba(255,255,255,.35);color:var(--ink);flex:none;
+    background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.35),rgba(255,255,255,.08) 65%);
+    border-radius:999px;height:34px;padding:0 14px;font-size:13px;display:flex;align-items:center;
+  }
+  .demo-head .side.circle{width:34px;padding:0;justify-content:center;border-radius:50%}
+  .demo-tabs{
+    display:flex;align-items:center;gap:12px;padding:6px 12px 9px;
+    background:linear-gradient(180deg,rgba(16,20,90,.88),rgba(20,30,110,.78));
+    border-bottom:1px solid rgba(140,190,255,.5);
+    font-size:13px;overflow-x:auto;white-space:nowrap;
+  }
+  .modes{display:flex;border:1px solid rgba(255,255,255,.35);border-radius:999px;overflow:hidden;flex:none}
+  .modes span{padding:4px 14px;color:var(--ink-dim)}
+  .modes span.on{background:linear-gradient(120deg,#8a5ff0,#3f9fe0);color:#fff;font-weight:700}
+  .section{color:var(--ink);flex:none}
+  .plus{color:var(--ink);font-size:17px;flex:none}
+  .tab{
+    display:flex;align-items:center;gap:8px;flex:none;
+    background:linear-gradient(180deg,rgba(255,255,255,.28),rgba(255,255,255,.12));
+    border:1px solid rgba(255,255,255,.45);border-radius:3px;padding:5px 12px;min-width:170px;
+  }
+  .tab .fav{
+    width:17px;height:17px;border-radius:4px;flex:none;display:flex;align-items:center;justify-content:center;
+    background:linear-gradient(135deg,#7a4fe0,#2f7fe0);font-size:10.5px;font-weight:700;color:#fff;
+  }
+  .tab .x{margin-left:auto;color:var(--ink-dim)}
+  .demo-body{position:relative;min-height:350px;
+    background:
+      radial-gradient(700px 380px at 88% 0%, rgba(64,180,255,.5), transparent 60%),
+      radial-gradient(620px 420px at 0% 90%, rgba(150,80,255,.5), transparent 60%),
+      linear-gradient(150deg,#241259,#33227e 45%,#17479e 80%,#0d63a8);
+  }
+  .page{padding:32px 36px}
+  .page h3{font-size:26px;margin-bottom:6px}
+  .page p{color:var(--ink-dim);font-size:14.5px;margin-bottom:22px}
   .page .links{display:flex;flex-wrap:wrap;gap:10px}
   .page .links button{
     border:1px solid rgba(255,255,255,.45);color:#fff;cursor:pointer;
@@ -101,14 +141,74 @@
     box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 6px 16px rgba(10,10,60,.3);
   }
   .page .links button:hover{filter:brightness(1.14)}
-  .treebox{
-    border-left:1px solid var(--line);background:rgba(8,10,44,.30);
-    padding:16px 10px 8px;display:flex;flex-direction:column;
+  .home{text-align:center;padding:26px 20px 36px}
+  .home img{width:76px;height:76px;filter:drop-shadow(0 8px 22px rgba(10,10,60,.5))}
+  .home .name{font-size:42px;font-weight:700;letter-spacing:.01em;line-height:1.15}
+  .home .search{
+    max-width:520px;margin:18px auto 20px;display:flex;align-items:center;gap:10px;
+    border:1px solid rgba(255,255,255,.5);border-radius:999px;padding:9px 10px 9px 20px;
+    background:linear-gradient(90deg,rgba(120,90,255,.35),rgba(70,160,255,.45));
+    color:rgba(255,255,255,.85);font-size:14px;text-align:left;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 10px 26px rgba(10,10,60,.35);
   }
-  .treebox .cap{color:var(--ink-dim);font-size:12.5px;padding:0 10px 6px}
-  .treebox svg{width:100%;flex:1;min-height:220px}
-  .treebox circle{cursor:pointer}
-  .treebox text{cursor:pointer;paint-order:stroke;stroke:rgba(20,16,70,.7);stroke-width:3.5px;stroke-linejoin:round}
+  .home .search .go{
+    margin-left:auto;width:32px;height:32px;border-radius:50%;flex:none;
+    border:1px solid rgba(255,255,255,.6);display:flex;align-items:center;justify-content:center;color:#fff;
+  }
+  .home .tiles2{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+  .home .tile2{
+    width:150px;height:92px;border-radius:6px;cursor:pointer;color:#fff;text-align:left;
+    border:1px solid rgba(255,255,255,.5);padding:12px;
+    background:linear-gradient(160deg,rgba(255,255,255,.30),rgba(255,255,255,.08));
+    backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 10px 24px rgba(10,10,60,.35);
+    font-size:14px;font-weight:600;
+  }
+  .home .tile2:hover{filter:brightness(1.15)}
+  .home .tile2 .ini{
+    width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;
+    background:linear-gradient(135deg,#7a4fe0,#2f7fe0);font-size:16px;font-weight:700;margin-bottom:8px;
+  }
+  .sphere-wrap{
+    /* タブバーの下端から球が出てくる形。上部はタブバーに隠れて切れる */
+    position:absolute;left:0;right:0;top:105px;bottom:0;overflow:hidden;
+    display:none;align-items:flex-start;justify-content:center;
+    background:rgba(10,8,50,.30);z-index:3;
+  }
+  .sphere-wrap.open{display:flex}
+  .sphere{
+    margin-top:-72px;width:min(440px,95%);aspect-ratio:1.05;position:relative;
+    border-radius:50%;
+    background:radial-gradient(circle at 50% 32%,rgba(210,225,255,.52),rgba(120,130,255,.30) 45%,rgba(60,60,180,.32) 78%,rgba(200,220,255,.48));
+    border:1px solid rgba(255,255,255,.55);
+    box-shadow:inset 0 -26px 44px rgba(220,235,255,.35),inset 0 18px 34px rgba(255,255,255,.35),0 24px 50px rgba(5,5,45,.45);
+    backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+    display:grid;grid-template-columns:1fr 1.25fr 1fr;align-items:center;
+    padding:8% 9%;gap:6px;
+  }
+  .sphere::before{
+    content:"";position:absolute;left:12%;right:12%;top:50%;height:1.5px;
+    background:linear-gradient(90deg,transparent,rgba(235,242,255,.65) 18%,rgba(235,242,255,.65) 82%,transparent);
+  }
+  .sphere .col{display:flex;flex-direction:column;gap:13px;align-items:flex-start;position:relative;z-index:1}
+  .sphere .col::before{
+    content:"";position:absolute;left:12px;top:-8px;bottom:-8px;width:1.5px;
+    background:linear-gradient(180deg,transparent,rgba(235,242,255,.55) 20%,rgba(235,242,255,.55) 80%,transparent);
+  }
+  .sphere .col.center{align-items:center}
+  .sphere button{
+    border:none;background:transparent;color:rgba(240,244,255,.92);cursor:pointer;
+    font-size:14px;display:flex;align-items:center;gap:7px;padding:2px 4px;text-align:left;
+    text-shadow:0 1px 6px rgba(10,10,60,.6);
+  }
+  .sphere button:hover{color:#fff;text-decoration:underline}
+  .sphere button.cur{font-size:21px;font-weight:800;color:#fff;cursor:default;text-decoration:none}
+  .sphere .chip{
+    width:18px;height:18px;border-radius:5px;flex:none;display:flex;align-items:center;justify-content:center;
+    background:linear-gradient(135deg,#a05ff0,#3f8fe0);font-size:10.5px;font-weight:700;color:#fff;
+  }
+  .sphere button.cur .chip{width:22px;height:22px;font-size:12px}
+  .sphere .empty{color:rgba(235,240,255,.55);font-size:12.5px}
   .demo-foot{
     display:flex;justify-content:space-between;align-items:center;gap:12px;
     padding:10px 16px;border-top:1px solid var(--line);
@@ -134,6 +234,74 @@
   .tile h3{font-size:16px;margin:12px 0 4px}
   .tile p{color:var(--ink-dim);font-size:14px}
 
+  .try{
+    margin-top:14px;border-top:1px solid var(--line);padding-top:14px;
+    font-size:13.5px;color:var(--ink-dim);min-height:118px;
+  }
+  .try button,.try select,.try input{
+    font:inherit;font-size:13.5px;color:var(--ink);
+    background:rgba(8,10,40,.4);border:1px solid var(--line);border-radius:var(--radius);
+    padding:6px 12px;
+  }
+  .try button{cursor:pointer;background:linear-gradient(120deg,rgba(122,79,224,.75),rgba(47,127,224,.75));color:#fff;border-color:rgba(255,255,255,.4)}
+  .try button:hover{filter:brightness(1.15)}
+  .try button.ghost{background:rgba(8,10,40,.4);color:var(--ink)}
+  .try input{width:100%;margin-bottom:8px}
+  .try .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .try .out{margin-top:10px;color:var(--ink)}
+  .try .chip2{
+    display:inline-flex;align-items:center;gap:7px;padding:5px 12px;border-radius:3px;
+    background:linear-gradient(180deg,rgba(255,255,255,.26),rgba(255,255,255,.1));
+    border:1px solid rgba(255,255,255,.45);color:var(--ink);
+  }
+  .try .seg{display:inline-flex;border:1px solid rgba(255,255,255,.35);border-radius:999px;overflow:hidden}
+  .try .seg button{border:none;border-radius:0;background:transparent;color:var(--ink-dim);padding:5px 16px}
+  .try .seg button.on{background:linear-gradient(120deg,#8a5ff0,#3f9fe0);color:#fff;font-weight:700}
+  .try ul{list-style:none;margin-top:8px}
+  .try li{padding:5px 0;border-bottom:1px dotted rgba(255,255,255,.25);color:var(--ink)}
+  .try li small{color:var(--ink-dim)}
+  .mini-sphere{
+    display:none;margin-top:10px;border-radius:50%;padding:20px 26px;
+    background:radial-gradient(circle at 50% 32%,rgba(210,225,255,.5),rgba(120,130,255,.28) 50%,rgba(60,60,180,.3) 82%);
+    border:1px solid rgba(255,255,255,.5);text-align:center;color:var(--ink);
+    box-shadow:inset 0 -18px 30px rgba(220,235,255,.3),0 14px 30px rgba(5,5,45,.35);
+  }
+  .mini-sphere.open{display:block}
+  .mini-sphere .cur{font-size:19px;font-weight:800;color:#fff}
+  .mini-sphere .side2{color:rgba(235,240,255,.85);font-size:13px}
+  .carousel{
+    display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;
+    padding:6px 2px 14px;scrollbar-width:none;
+  }
+  .carousel::-webkit-scrollbar{display:none}
+  .panel{
+    flex:0 0 100%;scroll-snap-align:start;
+    display:grid;grid-template-columns:1fr 1.2fr;gap:26px;align-items:center;
+    background:var(--glass);border:1px solid var(--line);border-radius:10px;
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 14px 36px rgba(10,10,60,.28);
+    padding:30px 34px;min-height:230px;
+  }
+  .panel svg{width:34px;height:34px;stroke:var(--accent);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  .panel h3{font-size:20px;margin:12px 0 6px}
+  .panel p{color:var(--ink-dim);font-size:14.5px}
+  .panel .try{border-top:none;padding-top:0;margin-top:0;min-height:0}
+  .carousel-nav{display:flex;align-items:center;justify-content:center;gap:18px;margin-top:2px}
+  .carousel-nav button{
+    width:38px;height:38px;border-radius:50%;cursor:pointer;color:var(--ink);font-size:16px;
+    border:1px solid rgba(255,255,255,.35);
+    background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.35),rgba(255,255,255,.08) 65%);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 3px 8px rgba(5,5,40,.35);
+  }
+  .carousel-nav button:hover{filter:brightness(1.25)}
+  .carousel-nav .dots{display:flex;gap:8px}
+  .carousel-nav .dots span{
+    width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.35);cursor:pointer;
+  }
+  .carousel-nav .dots span.on{background:#fff;box-shadow:0 0 8px rgba(159,216,255,.9)}
+  @media (max-width:720px){
+    .panel{grid-template-columns:1fr;padding:24px;gap:16px}
+  }
   .downloads{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
   .dl{
     background:var(--glass);border:1px solid var(--line);border-radius:var(--radius);
@@ -180,10 +348,9 @@
   .reveal.in{opacity:1;transform:none}
 
   @media (max-width:720px){
-    .demo-body{grid-template-columns:1fr}
-    .treebox{border-left:none;border-top:1px solid var(--line)}
-    .treebox svg{min-height:170px}
-    .page{padding:20px}
+    .page{padding:22px}
+    .demo-head .side{display:none}
+    .home .tile2{width:128px}
   }
   @media (max-width:560px){
     .hero{padding-top:30px}
@@ -215,24 +382,31 @@
     <h1>ParadoX</h1>
     <p class="tag">さっきのページ、消えません。</p>
     <p class="sub">戻る／進むに「世界線」を持つブラウザです。戻った地点から別のページへ進んでも、元の分岐はそのまま残ります。</p>
+    <h2 style="text-align:left;margin:34px auto 0;max-width:920px">機能1：世界線ツリー</h2>
 
     <div class="demo" id="demo" aria-label="ParadoXの分岐を体験できるデモ">
       <div class="demo-head">
         <button id="d-back" aria-label="戻る">←</button>
         <button id="d-dot" class="dot" aria-label="ツリーを開く">・</button>
         <button id="d-fwd" aria-label="進む">→</button>
+        <button id="d-reload" aria-label="再読み込み">↻</button>
         <div class="addr" id="d-addr">paradox://home</div>
+        <span class="side">Muse</span>
+        <span class="side circle">☆</span>
+        <span class="side circle">▤</span>
+        <span class="side circle">⋮</span>
+      </div>
+      <div class="demo-tabs">
+        <div class="modes"><span>シークレット</span><span class="on">通常</span><span>一時</span></div>
+        <span class="section">⧉ メイン ▾</span>
+        <span class="plus">＋</span>
+        <div class="tab"><span class="fav" id="d-fav">⌂</span><span id="d-tab">ホーム</span><span class="x">×</span></div>
       </div>
       <div class="demo-body">
-        <div class="page">
-          <h3 id="d-title"></h3>
-          <p id="d-body"></p>
-          <div class="links" id="d-links"></div>
-        </div>
-        <div class="treebox">
-          <div class="cap">世界線ツリー（押すと跳べます）</div>
-          <svg id="d-tree" role="img" aria-label="分岐のツリー"></svg>
-        </div>
+        <div id="d-page"></div>
+      </div>
+      <div class="sphere-wrap" id="d-sphere-wrap">
+        <div class="sphere" id="d-sphere"></div>
       </div>
       <div class="demo-foot">
         <span id="d-hint">リンクを辿って、←で戻って、別のリンクへ進んでみてください。</span>
@@ -243,38 +417,57 @@
   </div>
 
   <section id="features">
-    <h2>機能</h2>
-    <div class="tiles">
-      <div class="tile reveal">
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 2.6 14.6 0 17M12 3.5c-2.6 2.4-2.6 14.6 0 17"/></svg>
-        <h3>世界線ツリー</h3>
-        <p>Tabキーで球状魚眼ミニツリーが開きます。前・今・後と兄弟だけを、動かない球面に表示します。</p>
+    <h2>ほかの機能（その場で試せます）</h2>
+    <div class="carousel" id="feat-carousel">
+      <div class="panel reveal">
+        <div class="panel-text">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.5 1.8M9.5 3h5M12 3v2.5"/></svg>
+          <h3>機能2：一時モード</h3>
+          <p>通常モードとシークレットモードの間にあるモードです。保持日数を決めると、期限でタブごと消えます。数字キー＋「＋」で日数を指定して開けます。</p>
+        </div>
+        <div class="try">
+          <div class="row">
+            <label>保持日数
+              <select id="t-days"><option value="0">0日（当日限り）</option><option value="1">1日</option><option value="3" selected>3日</option><option value="7">7日</option></select>
+            </label>
+            <button id="t-open">一時タブを開く</button>
+            <button class="ghost" id="t-next">1日進める</button>
+          </div>
+          <div class="out" id="t-out">まだタブはありません。</div>
+        </div>
       </div>
-      <div class="tile reveal">
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.5 1.8M9.5 3h5M12 3v2.5"/></svg>
-        <h3>一時モード</h3>
-        <p>通常モードとシークレットモードの間にあるモードです。保持日数を決めると、期限でタブごと消えます。</p>
+      <div class="panel reveal">
+        <div class="panel-text">
+          <svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7.5" height="7.5" rx="1.5"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="1.5"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="1.5"/><rect x="13" y="13" width="7.5" height="7.5" rx="1.5"/></svg>
+          <h3>機能3：セクション別Cookie</h3>
+          <p>セクションごとにCookieを分離します。同じサイトへ別アカウントで同時にログインできます。共有したいセクション同士は、ドラッグで同じ枠に入れられます。</p>
+        </div>
+        <div class="try">
+          <div class="row">
+            <span class="seg"><button id="s-main" class="on">メイン</button><button id="s-sub">サブ</button></span>
+            <button class="ghost" id="s-switch">アカウントを切り替える</button>
+          </div>
+          <div class="out" id="s-out"></div>
+        </div>
       </div>
-      <div class="tile reveal">
-        <svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7.5" height="7.5" rx="1.5"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="1.5"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="1.5"/><rect x="13" y="13" width="7.5" height="7.5" rx="1.5"/></svg>
-        <h3>セクション別Cookie</h3>
-        <p>セクションごとにCookieを分離します。同じサイトへ別アカウントで同時にログインできます。</p>
+      <div class="panel reveal">
+        <div class="panel-text">
+          <svg viewBox="0 0 24 24"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.7A1.7 1.7 0 0 0 5 19.7z"/><path d="M5 19.5A1.5 1.5 0 0 1 6.5 18H19v3H6.5A1.5 1.5 0 0 1 5 19.5z"/></svg>
+          <h3>機能4：書庫</h3>
+          <p>ページ本文は保存せず、タイトル・説明・メモだけを残します。ホームからタブと一緒に検索できます。</p>
+        </div>
+        <div class="try">
+          <input id="l-memo" placeholder="メモ（例: あとで読む）">
+          <div class="row"><button id="l-save">今のページを書庫へ</button></div>
+          <input id="l-search" placeholder="書庫を検索" style="margin-top:10px">
+          <ul id="l-list"></ul>
+        </div>
       </div>
-      <div class="tile reveal">
-        <svg viewBox="0 0 24 24"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.7A1.7 1.7 0 0 0 5 19.7z"/><path d="M5 19.5A1.5 1.5 0 0 1 6.5 18H19v3H6.5A1.5 1.5 0 0 1 5 19.5z"/></svg>
-        <h3>書庫</h3>
-        <p>ページ本文は保存せず、タイトル・説明・メモだけを残します。あとから検索できます。</p>
-      </div>
-      <div class="tile reveal">
-        <svg viewBox="0 0 24 24"><path d="M9 4a2.5 2.5 0 0 1 5 0v2h4a1.5 1.5 0 0 1 1.5 1.5v4h-2a2.5 2.5 0 0 0 0 5h2v3A1.5 1.5 0 0 1 18 21h-4.5v-2a2.5 2.5 0 0 0-5 0v2H5a1.5 1.5 0 0 1-1.5-1.5V15h2a2.5 2.5 0 0 0 0-5h-2V6.5A1.5 1.5 0 0 1 5 5h4z"/></svg>
-        <h3>ParadoX Hub</h3>
-        <p>拡張機能をHub一覧から選んで、ハッシュ検証と権限確認を通してインストールできます。</p>
-      </div>
-      <div class="tile reveal">
-        <svg viewBox="0 0 24 24"><path d="M4 6h9M8.5 4v2c0 4-2.2 7.4-4.5 9.5M6 9.5c1.2 2.6 3.4 5 6 6.5"/><path d="M13.5 20l4-9 4 9M14.8 16.8h5.4"/></svg>
-        <h3>17言語・端末内翻訳</h3>
-        <p>言語パック式の多言語対応です。ページ翻訳は端末内で完結し、本文はサーバーへ送られません。</p>
-      </div>
+    </div>
+    <div class="carousel-nav">
+      <button id="feat-prev" aria-label="前の機能">←</button>
+      <span class="dots" id="feat-dots"></span>
+      <button id="feat-next" aria-label="次の機能">→</button>
     </div>
   </section>
 
@@ -344,80 +537,83 @@
   }
   var $ = function(id){ return document.getElementById(id); };
 
-  function layout(){
-    // x = depth, y = leaf order
-    var pos = {}, leaf = 0, maxDepth = 0;
-    function walk(id, depth){
-      var n = node(id); maxDepth = Math.max(maxDepth, depth);
-      if (!n.children.length){ pos[id] = {x:depth, y:leaf++}; }
-      else {
-        n.children.forEach(function(c){ walk(c, depth+1); });
-        var ys = n.children.map(function(c){ return pos[c].y; });
-        pos[id] = {x:depth, y:(Math.min.apply(null,ys)+Math.max.apply(null,ys))/2};
-      }
-    }
-    walk(0, 0);
-    return {pos:pos, leaves:Math.max(leaf,1), maxDepth:maxDepth};
-  }
+  var sphereOpen = false;
+  function label(page){ return PAGES[page].t.replace("のページ",""); }
+  function chip(page){ return page === "home" ? "⌂" : label(page).charAt(0); }
 
-  function renderTree(){
-    var svg = $("d-tree"), L = layout();
-    var W = 360, rowH = 34, padX = 26, padY = 24;
-    var H = Math.max(220, padY*2 + (L.leaves-1)*rowH);
-    var stepX = L.maxDepth ? (W - padX*2 - 70) / L.maxDepth : 0;
-    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
-    function px(id){ return padX + L.pos[id].x * stepX; }
-    function py(id){ return padY + L.pos[id].y * rowH; }
-    var pathIds = {}, n = node(cur);
-    while (n){ pathIds[n.id] = true; n = n.parent >= 0 ? node(n.parent) : null; }
-    var s = "";
-    nodes.forEach(function(nd){
-      if (nd.parent < 0) return;
-      var x1 = px(nd.parent), y1 = py(nd.parent), x2 = px(nd.id), y2 = py(nd.id);
-      var onPath = pathIds[nd.id] && pathIds[nd.parent];
-      s += '<path d="M' + x1 + ' ' + y1 + ' C ' + ((x1+x2)/2) + ' ' + y1 + ', ' + ((x1+x2)/2) + ' ' + y2 + ', ' + x2 + ' ' + y2 +
-           '" fill="none" stroke="' + (onPath ? "url(#trunk)" : "rgba(220,232,255,.45)") +
-           '" stroke-width="' + (onPath ? 3.5 : 2) + '"/>';
+  function sphereCol(ids, cls){
+    var h = '<div class="col ' + cls + '">';
+    if (!ids.length) h += '<span class="empty">—</span>';
+    ids.forEach(function(id){
+      var n = node(id);
+      h += '<button data-jump="' + id + '"' + (id === cur ? ' class="cur"' : "") + '>' +
+           '<span class="chip">' + chip(n.page) + '</span>' + label(n.page) + '</button>';
     });
-    s = '<defs><linearGradient id="trunk" x1="0" y1="0" x2="1" y2="0">' +
-        '<stop offset="0" stop-color="#b79cff"/><stop offset="1" stop-color="#7fd0ff"/></linearGradient></defs>' + s;
-    nodes.forEach(function(nd){
-      var isCur = nd.id === cur;
-      s += '<g data-jump="' + nd.id + '">' +
-           '<circle cx="' + px(nd.id) + '" cy="' + py(nd.id) + '" r="' + (isCur ? 8 : 6) +
-           '" fill="' + (isCur ? "#ffffff" : "#a8c8ff") + '"' +
-           (isCur ? ' stroke="#7fd0ff" stroke-width="3.5"' : "") + '/>' +
-           '<text x="' + (px(nd.id)+13) + '" y="' + (py(nd.id)+4.5) + '" font-size="12.5" fill="' +
-           (isCur ? "#ffffff" : "rgba(235,240,255,.85)") + '"' + (isCur ? ' font-weight="700"' : "") + '>' +
-           PAGES[nd.page].t.replace("のページ","") + '</text></g>';
-    });
-    svg.innerHTML = s;
-    var groups = svg.querySelectorAll("[data-jump]");
-    for (var i=0;i<groups.length;i++){
-      groups[i].addEventListener("click", function(){
-        cur = Number(this.getAttribute("data-jump")); render();
+    return h + '</div>';
+  }
+  function renderSphere(){
+    var c = node(cur);
+    var parent = c.parent >= 0 ? node(c.parent) : null;
+    var grand = parent && parent.parent >= 0 ? node(parent.parent) : null;
+    var left = grand ? grand.children.slice() : (parent ? [parent.id] : []);
+    var center = parent ? parent.children.slice() : [c.id];
+    var right = c.children.slice();
+    $("d-sphere").innerHTML = sphereCol(left,"left") + sphereCol(center,"center") + sphereCol(right,"right");
+    // 本物と同じく、今の行が球の真ん中に来るよう各列をずらす
+    var cols = $("d-sphere").children, rowH = 36;
+    var targets = [
+      parent ? left.indexOf(parent.id) : -1,
+      center.indexOf(c.id),
+      right.length ? 0 : -1
+    ];
+    var lists = [left, center, right];
+    for (var ci=0; ci<3; ci++){
+      if (targets[ci] < 0 || !lists[ci].length) continue;
+      var mid = (lists[ci].length - 1) / 2;
+      cols[ci].style.transform = "translateY(" + ((mid - targets[ci]) * rowH) + "px)";
+    }
+    $("d-sphere-wrap").className = "sphere-wrap" + (sphereOpen ? " open" : "");
+    var btns = $("d-sphere").querySelectorAll("[data-jump]");
+    for (var i=0;i<btns.length;i++){
+      btns[i].addEventListener("click", function(){
+        cur = Number(this.getAttribute("data-jump"));
+        sphereOpen = false; render();
       });
     }
   }
 
   function render(){
     var c = node(cur), p = PAGES[c.page];
-    $("d-title").textContent = p.t;
-    $("d-body").textContent = p.b;
     $("d-addr").textContent = "paradox://" + (c.page === "home" ? "home" : c.page);
+    $("d-tab").textContent = label(c.page);
+    $("d-fav").textContent = chip(c.page);
     $("d-back").disabled = c.parent < 0;
     $("d-fwd").disabled = lastChild[c.id] === undefined;
-    var links = $("d-links"); links.innerHTML = "";
-    p.links.forEach(function(l){
-      var b = document.createElement("button");
-      b.textContent = l + " →";
-      b.addEventListener("click", function(){ go(l); });
-      links.appendChild(b);
-    });
-    renderTree();
     var branches = nodes.filter(function(n){ return n.children.length > 1; }).length;
+    $("d-dot").textContent = "・" + (nodes.length > 1 ? nodes.length - 1 : "");
+    var page = $("d-page");
+    if (c.page === "home"){
+      var tiles = p.links.map(function(l){
+        return '<button class="tile2" data-link="' + l + '"><span class="ini">' + l.charAt(0) + '</span>' + l + '</button>';
+      }).join("");
+      page.innerHTML = '<div class="home"><img src="logo.png" alt="">' +
+        '<div class="name">ParadoX</div>' +
+        '<div class="search">検索またはURLを入力<span class="go">→</span></div>' +
+        '<div class="tiles2">' + tiles + '</div></div>';
+    } else {
+      var links = p.links.map(function(l){
+        return '<button data-link="' + l + '">' + l + ' →</button>';
+      }).join("");
+      page.innerHTML = '<div class="page"><h3>' + p.t + '</h3><p>' + p.b + '</p>' +
+        '<div class="links">' + links + '</div></div>';
+    }
+    var lb = page.querySelectorAll("[data-link]");
+    for (var i=0;i<lb.length;i++){
+      lb[i].addEventListener("click", function(){ go(this.getAttribute("data-link")); });
+    }
+    renderSphere();
     $("d-hint").textContent = branches
-      ? "分岐が" + branches + "か所できました。ツリーの丸を押すと、その世界線へ跳べます。"
+      ? "分岐が" + branches + "か所できました。中央の・を押すと球状ツリーが開き、どの世界線へも跳べます。"
       : "リンクを辿って、←で戻って、別のリンクへ進んでみてください。";
   }
   $("d-back").addEventListener("click", function(){
@@ -429,13 +625,13 @@
     if (lc !== undefined){ cur = lc; render(); }
   });
   $("d-dot").addEventListener("click", function(){
-    // 「・」はツリーへの注目を促す。ツリーは常時表示のため、押すと点滅させる
-    var box = document.querySelector(".treebox");
-    box.style.transition = "background .25s";
-    box.style.background = "rgba(90,140,255,.35)";
-    setTimeout(function(){ box.style.background = ""; }, 350);
+    sphereOpen = !sphereOpen; renderSphere();
   });
-  $("d-reset").addEventListener("click", function(){ reset(); render(); });
+  $("d-sphere-wrap").addEventListener("click", function(e){
+    if (e.target === this){ sphereOpen = false; renderSphere(); }
+  });
+  $("d-reload").addEventListener("click", function(){ render(); });
+  $("d-reset").addEventListener("click", function(){ reset(); sphereOpen = false; render(); });
   render();
 
   // OS判定: お使いのOS側を先頭・強調
@@ -460,5 +656,85 @@
   }
 })();
 </script>
+<script>
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+
+  /* 一時モード */
+  var tLeft = null;
+  function tRender(){
+    $("t-out").innerHTML = tLeft === null
+      ? "まだタブはありません。"
+      : '<span class="chip2">一時タブ</span> 残り' + tLeft + '日で消えます。';
+  }
+  $("t-open").addEventListener("click", function(){
+    tLeft = Number($("t-days").value); tRender();
+  });
+  $("t-next").addEventListener("click", function(){
+    if (tLeft === null) return;
+    tLeft--;
+    if (tLeft < 0){ tLeft = null; $("t-out").textContent = "期限が来て、タブごと消えました。"; }
+    else tRender();
+  });
+  tRender();
+
+  /* セクション別Cookie */
+  var sec = "main", accounts = {main:"アカウントA", sub:"アカウントB"};
+  function sRender(){
+    $("s-main").className = sec === "main" ? "on" : "";
+    $("s-sub").className = sec === "sub" ? "on" : "";
+    $("s-out").innerHTML = (sec === "main" ? "メイン" : "サブ") +
+      'セクションでは、同じサイトに <strong>' + accounts[sec] + '</strong> でログイン中です。';
+  }
+  $("s-main").addEventListener("click", function(){ sec = "main"; sRender(); });
+  $("s-sub").addEventListener("click", function(){ sec = "sub"; sRender(); });
+  $("s-switch").addEventListener("click", function(){
+    accounts[sec] = accounts[sec] === "アカウントA" ? "アカウントB" : "アカウントA"; sRender();
+  });
+  sRender();
+
+  /* 書庫 */
+  var lib = [
+    {t:"猫のページ", m:"肉球の写真"},
+    {t:"宇宙のページ", m:"望遠鏡の候補"}
+  ], libN = 0;
+  function lRender(){
+    var q = $("l-search").value.trim();
+    $("l-list").innerHTML = lib
+      .filter(function(e){ return !q || (e.t + e.m).indexOf(q) >= 0; })
+      .map(function(e){ return "<li>" + e.t + " <small>" + e.m + "</small></li>"; })
+      .join("") || "<li><small>見つかりません。</small></li>";
+  }
+  $("l-save").addEventListener("click", function(){
+    libN++;
+    lib.unshift({t:"保存したページ" + libN, m:$("l-memo").value.trim() || "メモなし"});
+    $("l-memo").value = ""; lRender();
+  });
+  $("l-search").addEventListener("input", lRender);
+  lRender();
+
+
+  /* 機能カルーセル */
+  var car = $("feat-carousel"), panels = car.children.length, dots = $("feat-dots");
+  for (var di=0; di<panels; di++){
+    var d = document.createElement("span");
+    d.setAttribute("data-i", di);
+    d.addEventListener("click", function(){
+      car.scrollTo({left: car.clientWidth * Number(this.getAttribute("data-i")), behavior:"smooth"});
+    });
+    dots.appendChild(d);
+  }
+  function carSync(){
+    var idx = Math.round(car.scrollLeft / car.clientWidth);
+    for (var i=0;i<dots.children.length;i++) dots.children[i].className = i===idx ? "on" : "";
+  }
+  car.addEventListener("scroll", carSync);
+  $("feat-prev").addEventListener("click", function(){ car.scrollBy({left:-car.clientWidth, behavior:"smooth"}); });
+  $("feat-next").addEventListener("click", function(){ car.scrollBy({left:car.clientWidth, behavior:"smooth"}); });
+  carSync();
+})();
+</script>
 </body>
+
 </html>
