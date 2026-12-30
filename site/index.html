@@ -681,8 +681,15 @@
         <p class="note">ダウンロード後、ターミナルで実行してください。</p>
         <code>flatpak install --user ParadoX-1.0.1-x86_64.flatpak</code>
       </div>
+      <div class="dl" id="dl-android">
+        <span class="badge">お使いのOS</span>
+        <h3>Android（ベータ）</h3>
+        <p class="size">APK形式・約0.9MB・A1.0.1β</p>
+        <a class="btn" href="https://github.com/ParadoX-Browser/ParadoX/releases/download/a1.0.1-beta/ParadoX-A1.0.1-beta.apk">Android版をダウンロード</a>
+        <p class="note">APKファイルを直接開いてインストールしてください。初回起動時に初期設定が表示され、利用規約への同意が必要です。デバッグ署名のベータ版です。</p>
+      </div>
     </div>
-    <p class="version">現行バージョンは 1.0.1 です。</p>
+    <p class="version">現行バージョンは Windows／Linux が 1.0.1、Android が A1.0.1β です。</p>
   </section>
 
   <footer>
@@ -1078,8 +1085,9 @@
   var ua = navigator.userAgent || "";
   var plat = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
   var isWin = /Win/i.test(plat) || /Windows/i.test(ua);
+  var isAndroid = /Android/i.test(ua) || /Android/i.test(plat);
   var isLinux = /Linux/i.test(plat) || (/Linux/i.test(ua) && !/Android/i.test(ua));
-  var primary = isWin ? $("dl-win") : (isLinux ? $("dl-linux") : null);
+  var primary = isAndroid ? $("dl-android") : (isWin ? $("dl-win") : (isLinux ? $("dl-linux") : null));
   if (primary){
     primary.classList.add("primary");
     primary.parentNode.insertBefore(primary, primary.parentNode.firstChild);
