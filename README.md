@@ -161,7 +161,7 @@ Linux（Flatpak）／Windows向けのElectron製ブラウザ。戻る／進む�
   タイル・パネル・メニュー・ホーム背景の色味へ反映され、再起動後も保持）、
   AI機能、背景画像をいつでも変更できる。
   上級者向けの項目は設定下部の「高度な設定」にまとめてある
-  （ユーザーCSS、同期、更新、問い合わせURL）。
+  （ユーザーCSS、更新、問い合わせURL）。同期は高度な設定ではなく、…メニューの一番上にある。
 - **ユーザーCSS**：設定→高度な設定で、ParadoX自身のUI
   （ツールバー・タイル・パネル等）だけを上書きするCSSを登録できる
   （テキスト入力／CSSファイル選択。ウェブページ側には適用されない）。
@@ -174,7 +174,7 @@ Linux（Flatpak）／Windows向けのElectron製ブラウザ。戻る／進む�
 - **初期設定**：初回起動時に「はじめまして」から始まるステップ式の
   ウィザードが出る（挨拶→プライバシーポリシーへの同意→ライト／ダーク→
   AI使用の有無→ChatGPT（OpenAI）・Claude（Anthropic）・Museの選択と
-  APIキー入力→完了）。プライバシーポリシーに同意しないと先へ進めない
+  APIキー入力→同期→完了。同期はスキップできる）。プライバシーポリシーに同意しないと先へ進めない
   （同じ本文はヘルプの一番下にもある）。
   絵を大きく使い、文字は短く。戻る／次へ／スキップ可能で、
   設定画面からもう一度実行できる。
@@ -255,8 +255,15 @@ Ctrl+＋・Ctrl+−・Ctrl+0 ズーム／Ctrl+Shift+N シークレットタブ�
 シークレット／一時モードのものはそのセッション中だけ表示され、
 ディスクには残らない。
 
-同期：設定→高度な設定の「同期」から、自前サーバー（paradox-sync-server）
-経由でParadoX同士を同期できる。サーバーは既存Webサーバーの
+同期：…メニューの一番上の「同期」から、サーバー経由で
+ParadoX同士を同期できる（初期設定でも設定できる）。
+「自動で登録」はParadoX Hubの同期サーバーリストから1つ
+選んで（容量に応じた重み付き抽選で分散し、失敗したら次の
+サーバーへ）トークンを発行してそのまま使える。Hubに
+接続できない場合は既定サーバー
+（https://pararel-paradox.tenemiyo.runs-on.dev ）を使う。
+サーバーが確認問題を出す場合は、その答えだけ手で入力する。自前サーバー
+（paradox-sync-server）も使え、サーバーは既存Webサーバーの
 リバースプロキシ配下でHTTPS 443のパス（例
 https://example.com/paradox-sync）として動かす形が標準で、
 専用ポートは公開しない。サーバーURL・トークン・
@@ -266,12 +273,15 @@ https://example.com/paradox-sync）として動かす形が標準で、
 クッキー（ログイン状態）・シークレット／一時モードのデータは
 同期しない。データはパスフレーズで暗号化（scrypt＋AES-256-GCM）
 してから送り、サーバーは暗号文だけを預かる。パスフレーズは
-サーバーへ送られない。トークンとパスフレーズは暗号化して
+サーバーへ送られない。新規設定・変更時は、12文字未満や
+よく使われるもの、繰り返し・連続した文字、短い数字だけ／
+英字だけのものなど弱いパスフレーズを弾く（設定済みのものは
+遡って無効化しない）。トークンとパスフレーズは暗号化して
 ローカル保存する。変更時は自動同期（デバウンス）し、
 「今すぐ同期」もできる。競合時は項目単位で統合し、サーバーの
 バージョン検出で古い書き込みが新しいデータを潰すことはない
 （削除の伝播はしないため、消した項目が相手側から戻る場合がある）。
-最終同期時刻とエラーは設定画面に表示される。
+最終同期時刻とエラーは同期画面に表示される。
 
 更新（自動更新）：設定→高度な設定の「更新」に更新サーバーURL
 （同期サーバーと同じ https://example.com/paradox-sync 形式）を
@@ -369,6 +379,13 @@ SMTP設定時はメール転送）、未設定ならメール作成画面を開�
 設定→高度な設定で問い合わせURLを登録すると、連絡先ページへの
 導線も追加される。
 
+## バージョン命名規則
+
+プラットフォーム文字（A=Android、L=Linux、I=iOS、W=Windows）の後に
+「大きなアップデート．小さなアップデート／セキュリティ更新．
+細かい不良改善／パッチ」を付けます（例：W1.0.2、L1.0.2、A1.0.1β）。
+以前の1.0.1同バージョン上書き運用はW1.0.2／L1.0.2で終了しました。
+
 ## 実行方法
 
 ### Linux（Flatpak）
@@ -379,7 +396,7 @@ Linux版はFlatpakで配布する（Arch / CachyOS / Ubuntu等、Flatpakが
 
 ```sh
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install --user ./ParadoX-1.0.1-x86_64.flatpak
+flatpak install --user ./ParadoX-L1.0.2-x86_64.flatpak
 flatpak run org.paradox.browser
 ```
 
@@ -394,13 +411,13 @@ GPU、音声、ネットワーク、ダウンロードフォルダへの書き�
 ### tar.gz
 
 ```sh
-tar xzf paradox-browser-1.0.1.tar.gz
-./paradox-browser-1.0.1/paradox-browser
+tar xzf paradox-browser-1.0.2.tar.gz
+./paradox-browser-1.0.2/paradox-browser
 ```
 
 ### Arch Linux / CachyOSパッケージ（PKGBUILD）
 
-同梱の `paradox-1.0.1.tar.gz`（ソース）と `PKGBUILD` を同じディレクトリに置いて：
+同梱の `paradox-1.0.2.tar.gz`（ソース）と `PKGBUILD` を同じディレクトリに置いて：
 
 ```sh
 makepkg -si
@@ -411,7 +428,7 @@ makepkg -si
 
 ### Windows
 
-`ParadoX-1.0.1-win-x64-unpacked.zip` を展開し、フォルダ内の
+`ParadoX-W1.0.2-win-x64-unpacked.zip` を展開し、フォルダ内の
 `ParadoX.exe` を実行する（zipの中身を直接実行しないこと）。
 署名なしのためSmartScreen警告が出たら「詳細情報」→「実行」。
 

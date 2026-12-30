@@ -108,8 +108,12 @@ function parseRegistry(data) {
 }
 
 function compareVersions(a, b) {
-  const pa = String(a || '').split('.').map((n) => parseInt(n, 10) || 0);
-  const pb = String(b || '').split('.').map((n) => parseInt(n, 10) || 0);
+  const pa = String(a || '')
+    .split('.')
+    .map((n) => parseInt(n, 10) || 0);
+  const pb = String(b || '')
+    .split('.')
+    .map((n) => parseInt(n, 10) || 0);
   for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
     const d = (pa[i] || 0) - (pb[i] || 0);
     if (d) return d > 0 ? 1 : -1;
@@ -129,8 +133,7 @@ function annotateInstalled(entries, installed) {
     const found = byHubId.get(entry.id);
     if (!found) return { ...entry, state: 'new', installedVersion: null };
     const newer =
-      entry.version &&
-      compareVersions(entry.version, found.version || '') > 0;
+      entry.version && compareVersions(entry.version, found.version || '') > 0;
     return {
       ...entry,
       state: newer ? 'update' : 'installed',
@@ -140,9 +143,9 @@ function annotateInstalled(entries, installed) {
 }
 
 async function readCapped(res, maxBytes) {
-  const declared = Number(res.headers && res.headers.get
-    ? res.headers.get('content-length')
-    : NaN);
+  const declared = Number(
+    res.headers && res.headers.get ? res.headers.get('content-length') : NaN
+  );
   if (Number.isFinite(declared) && declared > maxBytes) {
     throw new Error(tr('Hubのデータが大きすぎます'));
   }
@@ -155,7 +158,11 @@ async function readCapped(res, maxBytes) {
       if (done) break;
       total += value.length;
       if (total > maxBytes) {
-        try { await reader.cancel(); } catch (_e) { /* already gone */ }
+        try {
+          await reader.cancel();
+        } catch (_e) {
+          /* already gone */
+        }
         throw new Error(tr('Hubのデータが大きすぎます'));
       }
       chunks.push(Buffer.from(value));
@@ -178,7 +185,10 @@ async function fetchCapped(url, maxBytes, opts) {
   );
   let res;
   try {
-    res = await fetchImpl(url, { signal: controller.signal, redirect: 'follow' });
+    res = await fetchImpl(url, {
+      signal: controller.signal,
+      redirect: 'follow'
+    });
   } catch (err) {
     if (err && err.name === 'AbortError') {
       throw new Error(tr('Hubへの接続がタイムアウトしました'));
@@ -197,17 +207,123 @@ async function fetchCapped(url, maxBytes, opts) {
   return readCapped(res, maxBytes);
 }
 
-async function fetchRegistry(registryUrl, opts) {
+async function fetchRegistryData(registryUrl, opts) {
   const url = resolveRegistryUrl(registryUrl);
   if (!url) throw new Error(tr('HubのURLが不正です'));
   const buf = await fetchCapped(url, REGISTRY_MAX_BYTES, opts);
-  let data;
   try {
-    data = JSON.parse(buf.toString('utf8'));
+    return JSON.parse(buf.toString('utf8'));
   } catch (_e) {
     throw new Error(tr('Hub一覧の形式が不正です'));
   }
-  return parseRegistry(data);
+}
+
+async function fetchRegistry(registryUrl, opts) {
+  return parseRegistry(await fetchRegistryData(registryUrl, opts));
+}
+
+/* ---------- sync servers ----------
+   The same registry lists community sync servers
+   (category "sync-server"). Automatic registration picks
+   one so new accounts spread across servers instead of
+   piling onto a single operator. Only published entries
+   with an https (or localhost) homepage are usable; the
+   homepage is the server base URL registration posts to. */
+function syncServerWeight(raw) {
+  for (const key of ['capacityUsers', 'maxUsers', 'users']) {
+    const n = Number(raw && raw[key]);
+    if (Number.isFinite(n) && n > 0) return n;
+  }
+  /* Capacity text like "1人16MBまで、利用者200人まで": the
+     per-user size also matches, so take the largest count. */
+  let best = 0;
+  for (const m of cleanString(raw && raw.capacity, 200).matchAll(
+    /(\d[\d,]*)\s*(?:人|users?)/gi
+  )) {
+    best = Math.max(best, parseInt(m[1].replace(/,/g, ''), 10) || 0);
+  }
+  if (best > 0) return best;
+  return 0;
+}
+
+function normalizeSyncServer(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (raw.category !== 'sync-server' || raw.status !== 'published') {
+    return null;
+  }
+  const id = cleanString(raw.id, 100);
+  if (!HUB_ID_RE.test(id)) return null;
+  const url = cleanString(
+    raw.homepage || raw.url || raw.serverUrl,
+    1000
+  ).replace(/\/+$/, '');
+  if (!isAllowedHubUrl(url)) return null;
+  const name = cleanString(raw.name, 200).trim();
+  if (!name) return null;
+  return {
+    id,
+    name,
+    author: cleanString(raw.author, 200),
+    description: cleanString(raw.description, 1000),
+    capacity: cleanString(raw.capacity, 200),
+    weight: syncServerWeight(raw),
+    url
+  };
+}
+
+function parseSyncServers(data) {
+  const list = Array.isArray(data)
+    ? data
+    : data && Array.isArray(data.entries)
+      ? data.entries
+      : null;
+  if (!list) throw new Error(tr('Hub一覧の形式が不正です'));
+  const seen = new Set();
+  const out = [];
+  for (const raw of list) {
+    const entry = normalizeSyncServer(raw);
+    if (!entry || seen.has(entry.url)) continue;
+    seen.add(entry.url);
+    out.push(entry);
+  }
+  return out;
+}
+
+async function fetchSyncServers(registryUrl, opts) {
+  return parseSyncServers(await fetchRegistryData(registryUrl, opts));
+}
+
+/* Order candidates for automatic registration: a weighted
+   shuffle, so larger servers (by declared user capacity)
+   take proportionally more new accounts and the rest still
+   get picked sometimes. Servers without a declared
+   capacity share the average known weight; when nothing
+   declares capacity this is a plain random order. The
+   caller tries them in order, so the tail is the fallback
+   chain. rng is injectable for tests. */
+function orderSyncServers(servers, rng) {
+  const rand = typeof rng === 'function' ? rng : Math.random;
+  const list = (servers || []).slice();
+  const known = list.map((s) => s.weight || 0).filter((w) => w > 0);
+  const fallback = known.length
+    ? known.reduce((a, b) => a + b, 0) / known.length
+    : 1;
+  const pool = list.map((s) => ({ s, w: s.weight > 0 ? s.weight : fallback }));
+  const out = [];
+  while (pool.length) {
+    const total = pool.reduce((a, p) => a + p.w, 0);
+    let pick = rand() * total;
+    let idx = pool.length - 1;
+    for (let i = 0; i < pool.length; i++) {
+      pick -= pool[i].w;
+      if (pick < 0) {
+        idx = i;
+        break;
+      }
+    }
+    out.push(pool.splice(idx, 1)[0].s);
+  }
+  return out;
 }
 
 /* Download one entry's zip into destDir and verify SHA-256.
@@ -244,5 +360,8 @@ module.exports = {
   compareVersions,
   annotateInstalled,
   fetchRegistry,
+  parseSyncServers,
+  fetchSyncServers,
+  orderSyncServers,
   downloadExtension
 };

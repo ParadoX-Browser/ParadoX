@@ -1672,6 +1672,7 @@ const ICON_PATHS = {
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   layers: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
   swap: '<path d="M7 4L3.5 7.5 7 11"/><path d="M3.5 7.5H20"/><path d="M17 13l3.5 3.5L17 20"/><path d="M20.5 16.5H4"/>',
+  sync: '<path d="M20 12a8 8 0 0 1-13.6 5.7L4 15"/><path d="M4 20v-5h5"/><path d="M4 12a8 8 0 0 1 13.6-5.7L20 9"/><path d="M20 4v5h-5"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   trash:
     '<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/>',
@@ -4086,6 +4087,30 @@ function renderMenu() {
   const body = $('#menu-body');
   body.innerHTML = '';
   if (!tab) return;
+  /* Sync is a headline feature, not an advanced setting: it
+     sits at the very top of the menu, big and obvious. */
+  const syncHero = el('button', 'menu-sync-hero');
+  syncHero.type = 'button';
+  const syncStatus = syncStatusCache || {};
+  const syncSub = syncStatus.enabled
+    ? syncStatus.lastSyncAt
+      ? tr('最終同期：') +
+        new Date(syncStatus.lastSyncAt).toLocaleString(uiLocale())
+      : tr('有効')
+    : syncStatus.hasToken
+      ? tr('同期が無効です')
+      : tr('まだ同期していません');
+  syncHero.appendChild(icon('sync'));
+  const syncText = el('span', 'menu-sync-text');
+  syncText.appendChild(el('span', 'menu-sync-label', tr('同期')));
+  syncText.appendChild(el('span', 'menu-sync-sub', syncSub));
+  syncHero.appendChild(syncText);
+  syncHero.title = tr('…メニュー→同期。暗号化して同期');
+  syncHero.onclick = () => {
+    hidePanel('menu-panel');
+    openSyncDialog();
+  };
+  body.appendChild(syncHero);
   if (tab.mode === 'temp') {
     const row = el('div', 'menu-row');
     const keepLabel = el('label', 'menu-keep-label');
@@ -4360,11 +4385,7 @@ function openHelpDialog() {
           '設定→テーマ。紫〜青／青〜水色／緑〜青／暖色／モノクロ。ライト／ダークとは別に選べる'
         )
       ],
-      [
-        'swap',
-        tr('同期'),
-        tr('設定→高度な設定→同期。自前サーバー経由で暗号化して同期')
-      ],
+      ['sync', tr('同期'), tr('…メニュー→同期。暗号化して同期')],
       [
         'download',
         tr('更新'),
@@ -4438,7 +4459,7 @@ async function openContactDialog() {
     const s = settings();
     const envText = info
       ? [
-          'ParadoX ' + info.version,
+          'ParadoX ' + (info.displayVersion || info.version),
           'OS: ' + info.platform + ' ' + info.arch,
           'Electron: ' + info.electron,
           'Chromium: ' + info.chrome
@@ -4585,8 +4606,8 @@ async function openContactDialog() {
   });
 }
 
-function openDialog(title, buildBody) {
-  setIconLabel($('#dialog-title'), 'pencil', title);
+function openDialog(title, buildBody, iconName) {
+  setIconLabel($('#dialog-title'), iconName || 'pencil', title);
   const body = $('#dialog-body');
   body.innerHTML = '';
   buildBody(body);
@@ -5197,11 +5218,7 @@ function openExtensionsDialog() {
         if (meta) main.appendChild(el('div', 'ext-desc', meta));
         if (entry.permissions && entry.permissions.length) {
           main.appendChild(
-            el(
-              'div',
-              'ext-desc',
-              tr('権限：') + entry.permissions.join(', ')
-            )
+            el('div', 'ext-desc', tr('権限：') + entry.permissions.join(', '))
           );
         }
         row.appendChild(main);
@@ -5594,12 +5611,7 @@ async function toggleBookmark() {
   const existing = state.bookmarks.find((b) => b.url === node.url);
   if (existing) {
     state.bookmarks = state.bookmarks.filter((b) => b.id !== existing.id);
-    emitExtEvent(
-      'bookmark.removed',
-      tab.mode,
-      null,
-      bookmarkPayload(existing)
-    );
+    emitExtEvent('bookmark.removed', tab.mode, null, bookmarkPayload(existing));
     render();
     showToast(tr('ブックマーク解除'));
   } else if (await addBookmark()) {
@@ -7335,8 +7347,13 @@ function syncSettingsFields(body, rerender) {
   const url = document.createElement('input');
   url.type = 'text';
   url.value = status.serverUrl || '';
-  url.placeholder = 'https://example.com/paradox-sync';
+  url.placeholder = 'https://pararel-paradox.tenemiyo.runs-on.dev';
   body.appendChild(settingRow(tr('サーバーURL'), url));
+  if (status.serverName) {
+    body.appendChild(
+      el('div', 'setting-note', tr('サーバー：') + status.serverName)
+    );
+  }
   const token = document.createElement('input');
   token.type = 'password';
   token.placeholder = status.hasToken
@@ -7349,6 +7366,39 @@ function syncSettingsFields(body, rerender) {
     ? tr('設定済み（変更時のみ入力）')
     : tr('パスフレーズ');
   body.appendChild(settingRow(tr('同期パスフレーズ'), pass));
+  const passStrength = el('div', 'setting-note', '');
+  passStrength.hidden = true;
+  body.appendChild(passStrength);
+  const assessedPassphrase = () =>
+    pass.value ? L.assessSyncPassphrase(pass.value) : null;
+  const refreshPassStrength = () => {
+    const assessed = assessedPassphrase();
+    if (!assessed) {
+      passStrength.hidden = true;
+      passStrength.textContent = '';
+      return;
+    }
+    passStrength.hidden = false;
+    passStrength.textContent =
+      assessed.strength === 'weak'
+        ? tr('強さ：弱い') + '（' + tr(assessed.reason) + '）'
+        : assessed.strength === 'strong'
+          ? tr('強さ：強い')
+          : tr('強さ：普通');
+  };
+  pass.addEventListener('input', refreshPassStrength);
+  /* When a passphrase is already stored, the typed value may
+     be that same passphrase re-entered; the main process lets
+     that through and judges only an actual change. With
+     nothing stored yet, block a weak one here as well. */
+  const weakPassphraseBlocks = () => {
+    const assessed = assessedPassphrase();
+    if (!assessed || assessed.ok || status.hasPassphrase) return false;
+    refreshPassStrength();
+    showToast(tr(assessed.reason));
+    pass.focus();
+    return true;
+  };
   body.appendChild(
     el(
       'div',
@@ -7378,6 +7428,7 @@ function syncSettingsFields(body, rerender) {
   const actions = el('div', 'dialog-actions');
   const saveBtn = el('button', 'primary', tr('保存'));
   saveBtn.onclick = async () => {
+    if (weakPassphraseBlocks()) return;
     const res = await api
       .syncConfigure({
         serverUrl: url.value,
@@ -7407,9 +7458,224 @@ function syncSettingsFields(body, rerender) {
     await refreshUpdateStatus();
     rerender();
   };
+  /* Automatic registration: ask the server whether it wants a
+     confirmation question. If it does, the user answers it by
+     hand (never solved automatically); if it does not,
+     registration runs at once. Either way the main process
+     generates the account name and stores the issued token. */
+  const registerArea = el('div', '');
+  const autoBtn = el('button', '', tr('自動で登録'));
+  const showIssuedToken = async (done) => {
+    syncStatusCache = done.status;
+    if (!url.value) url.value = done.status.serverUrl || '';
+    token.value = '';
+    token.placeholder = tr('設定済み（変更時のみ入力）');
+    enableCheck.checked = done.status.enabled === true;
+    nowBtn.disabled = done.status.enabled !== true;
+    registerArea.innerHTML = '';
+    if (done.server && (done.server.name || done.server.url)) {
+      registerArea.appendChild(
+        el(
+          'div',
+          'setting-note',
+          tr('サーバー：') +
+            (done.server.name
+              ? done.server.name + '（' + done.server.url + '）'
+              : done.server.url)
+        )
+      );
+    }
+    registerArea.appendChild(
+      el(
+        'div',
+        'setting-note',
+        tr(
+          'トークンを発行しました。別の端末ではこのトークンと同じパスフレーズを入力してください。'
+        )
+      )
+    );
+    const tokenOut = document.createElement('input');
+    tokenOut.type = 'text';
+    tokenOut.readOnly = true;
+    tokenOut.value = done.token;
+    registerArea.appendChild(settingRow(tr('トークン'), tokenOut));
+    const copyRow = el('div', 'dialog-actions');
+    const copyBtn = el('button', '', tr('コピー'));
+    copyBtn.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(done.token);
+        showToast(tr('コピーしました'));
+      } catch (_e) {
+        tokenOut.select();
+      }
+    };
+    copyRow.appendChild(copyBtn);
+    registerArea.appendChild(copyRow);
+    if (!done.status.hasPassphrase && !pass.value) {
+      registerArea.appendChild(
+        el(
+          'div',
+          'setting-note',
+          tr(
+            'パスフレーズを決めて「同期を使う」にチェックし、保存してください。'
+          )
+        )
+      );
+    } else if (pass.value && !done.status.hasPassphrase) {
+      const saved = await api
+        .syncConfigure({
+          serverUrl: url.value,
+          token: '',
+          passphrase: pass.value,
+          enabled: true
+        })
+        .catch(() => null);
+      if (saved && saved.ok) {
+        syncStatusCache = saved.status;
+        enableCheck.checked = true;
+        nowBtn.disabled = false;
+        runSync(false);
+      } else if (saved && saved.error) {
+        showToast(saved.error);
+        refreshPassStrength();
+        pass.focus();
+      }
+    } else if (done.status.enabled) {
+      runSync(false);
+    }
+  };
+  const hubRegistryUrl =
+    (state.settings && state.settings.hubRegistryUrl) || '';
+  const doRegister = async (challenge, answerValue) => {
+    const done = await api
+      .syncRegister(
+        challenge
+          ? {
+              challengeId: challenge.challengeId,
+              answer: answerValue,
+              registryUrl: hubRegistryUrl
+            }
+          : { registryUrl: hubRegistryUrl }
+      )
+      .catch(() => null);
+    if (done && done.needChallenge && done.challenge) {
+      /* A fallback server asked a confirmation question. */
+      presentRegisterConfirm(done.challenge, done.server);
+      return false;
+    }
+    if (!done || !done.ok) {
+      showToast(
+        tr('登録できません：') + ((done && done.error) || tr('不明なエラー'))
+      );
+      return false;
+    }
+    await showIssuedToken(done);
+    return true;
+  };
+  const presentRegisterConfirm = (challenge, server) => {
+    registerArea.innerHTML = '';
+    if (server && (server.name || server.url)) {
+      registerArea.appendChild(
+        el(
+          'div',
+          'setting-note',
+          tr('サーバー：') +
+            (server.name ? server.name + '（' + server.url + '）' : server.url)
+        )
+      );
+    }
+    if (status.hasToken) {
+      registerArea.appendChild(
+        el(
+          'div',
+          'setting-note',
+          tr('登録すると今のトークンは新しいものに置き換わります。')
+        )
+      );
+    }
+    let answer = null;
+    if (challenge) {
+      answer = document.createElement('input');
+      answer.type = 'text';
+      answer.inputMode = 'numeric';
+      answer.autocomplete = 'off';
+      registerArea.appendChild(
+        settingRow(tr('確認：') + challenge.question, answer)
+      );
+    }
+    const row = el('div', 'dialog-actions');
+    const cancelBtn = el('button', '', tr('キャンセル'));
+    cancelBtn.onclick = () => {
+      registerArea.innerHTML = '';
+    };
+    const registerBtn = el('button', 'primary', tr('登録'));
+    registerBtn.onclick = async () => {
+      registerBtn.disabled = true;
+      const ok = await doRegister(
+        challenge,
+        answer ? Number(answer.value) : null
+      );
+      registerBtn.disabled = false;
+      if (!ok && challenge) autoBtn.onclick();
+    };
+    row.appendChild(cancelBtn);
+    row.appendChild(registerBtn);
+    registerArea.appendChild(row);
+    if (answer) answer.focus();
+  };
+  autoBtn.onclick = async () => {
+    if (weakPassphraseBlocks()) return;
+    autoBtn.disabled = true;
+    registerArea.innerHTML = '';
+    const res = await api
+      .syncRegisterChallenge(hubRegistryUrl)
+      .catch(() => null);
+    autoBtn.disabled = false;
+    if (!res || !res.ok) {
+      showToast(
+        tr('登録できません：') + ((res && res.error) || tr('不明なエラー'))
+      );
+      return;
+    }
+    const challenge = res.challenge || null;
+    if (!challenge && !status.hasToken) {
+      /* No confirmation question: register right away. The
+         main process picks a server from the Hub list. */
+      autoBtn.disabled = true;
+      await doRegister(null, null);
+      autoBtn.disabled = false;
+      return;
+    }
+    presentRegisterConfirm(challenge, res.server);
+  };
+  if (!status.serverUrl) {
+    body.appendChild(
+      el(
+        'div',
+        'setting-note',
+        tr('自動で登録は、Hubの同期サーバーリストから1つ選んで登録します。')
+      )
+    );
+  }
   actions.appendChild(saveBtn);
   actions.appendChild(nowBtn);
+  actions.appendChild(autoBtn);
   body.appendChild(actions);
+  body.appendChild(registerArea);
+}
+
+/* Sync dialog: the one home for sync settings, opened from
+   the top of the … menu (and mirrored in onboarding). */
+async function openSyncDialog() {
+  await refreshSyncStatus();
+  openDialog(
+    tr('同期'),
+    (body) => {
+      const rerender = () => openSyncDialog();
+      syncSettingsFields(body, rerender);
+    },
+    'sync'
+  );
 }
 
 /* ---------- update check (separate from sync) ---------- */
@@ -7928,8 +8194,6 @@ function openSettingsBody(status, rerender) {
   body.appendChild(toggle);
   advanced.appendChild(el('div', 'setting-head', tr('ユーザーCSS')));
   userCssFields(advanced, rerender);
-  advanced.appendChild(el('div', 'setting-head', tr('同期')));
-  syncSettingsFields(advanced, rerender);
   advanced.appendChild(el('div', 'setting-head', tr('更新')));
   updateSettingsFields(advanced, rerender);
   advanced.appendChild(el('div', 'setting-head', tr('問い合わせ')));
@@ -7987,7 +8251,7 @@ const obWizard = {
 function obSteps() {
   const steps = ['welcome', 'privacy', 'theme', 'ai'];
   if (settings().aiEnabled) steps.push('provider');
-  steps.push('done');
+  steps.push('sync', 'done');
   return steps;
 }
 
@@ -8001,6 +8265,7 @@ async function openOnboarding(startStep) {
   onboardingOpen = true;
   syncVisibility();
   obWizard.status = await api.aiStatus().catch(() => null);
+  await refreshSyncStatus();
   obWizard.keyDraft = '';
   obWizard.dir = 1;
   const steps = obSteps();
@@ -8456,6 +8721,15 @@ function renderOnboardingStep() {
         tr('キーは暗号化して保存されます。あとで設定から入力することもできます')
       )
     );
+  } else if (here === 'sync') {
+    stage.appendChild(el('div', 'ob-title', tr('同期')));
+    stage.appendChild(
+      el('div', 'ob-sub', tr('…メニュー→同期。暗号化して同期'))
+    );
+    const box = el('div', 'ob-sync');
+    syncSettingsFields(box, () => renderOnboardingStep());
+    stage.appendChild(box);
+    stage.appendChild(el('div', 'ob-note', tr('あとで設定から変更できます')));
   } else if (here === 'done') {
     const hero = el('div', 'ob-done');
     hero.appendChild(obIllus('done', 'ob-illus-done'));
@@ -8485,6 +8759,17 @@ function renderOnboardingStep() {
     } else {
       chips.appendChild(el('span', 'ob-chip', tr('AI：使わない')));
     }
+    chips.appendChild(
+      el(
+        'span',
+        'ob-chip',
+        tr('同期') +
+          '：' +
+          (syncStatusCache && syncStatusCache.enabled
+            ? tr('有効')
+            : tr('まだ同期していません'))
+      )
+    );
     hero.appendChild(chips);
     stage.appendChild(hero);
   }
@@ -8724,6 +9009,9 @@ function bindEvents() {
   $('#btn-menu').onclick = () => {
     renderMenu();
     togglePanel('menu-panel');
+    refreshSyncStatus().then(() => {
+      if (!$('#menu-panel').hidden) renderMenu();
+    });
   };
   bindMusePanel();
   /* Right-click edit menu (cut/copy/paste/select all) in

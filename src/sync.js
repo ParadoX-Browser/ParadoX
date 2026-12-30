@@ -20,6 +20,107 @@ const { tr } = require('./i18n');
 
 const SCRYPT = { N: 16384, r: 8, p: 1, keyLen: 32 };
 
+/* Public sync server run for Pararel / ParadoX. Registration
+   (POST /register) issues a bearer token. The server may ask a
+   small arithmetic confirmation first; when it does, the user
+   answers it by hand — it is never solved automatically.
+   When the server asks nothing, registration is fully
+   automatic (random account name, token capture). */
+const DEFAULT_SYNC_SERVER = 'https://pararel-paradox.tenemiyo.runs-on.dev';
+
+function generateSyncName() {
+  return 'paradox-' + crypto.randomBytes(8).toString('hex');
+}
+
+function validSyncName(name) {
+  return /^[A-Za-z0-9._-]{1,64}$/.test(String(name || ''));
+}
+
+async function registerRequest(fetchImpl, url, init, allowMissing) {
+  const doFetch = fetchImpl || fetch;
+  let res;
+  try {
+    res = await doFetch(url, {
+      ...init,
+      signal: AbortSignal.timeout(20000)
+    });
+  } catch (_e) {
+    throw new Error(tr('同期サーバーに接続できません'));
+  }
+  let json = null;
+  try {
+    json = await res.json();
+  } catch (_e) {
+    /* empty */
+  }
+  if (!res.ok) {
+    if (allowMissing && (res.status === 404 || res.status === 410)) {
+      return null;
+    }
+    throw new Error(
+      (json && typeof json.error === 'string' && json.error) ||
+        tr('サーバーエラー（') + res.status + '）'
+    );
+  }
+  return json;
+}
+
+/* GET /register/challenge -> {challengeId, question}, or null
+   when the server registers without a confirmation question
+   (endpoint gone, or an explicit no-challenge reply). */
+async function fetchRegisterChallenge(serverUrl, fetchImpl) {
+  const base = normalizeServerUrl(serverUrl);
+  if (!base) throw new Error(tr('サーバーURLが不正です'));
+  const json = await registerRequest(
+    fetchImpl,
+    base + '/register/challenge',
+    undefined,
+    true
+  );
+  if (
+    !json ||
+    json.challenge === null ||
+    json.required === false ||
+    (typeof json.challengeId !== 'string' && typeof json.question !== 'string')
+  ) {
+    return null;
+  }
+  if (
+    typeof json.challengeId !== 'string' ||
+    typeof json.question !== 'string'
+  ) {
+    throw new Error(tr('登録の確認問題を取得できません'));
+  }
+  return { challengeId: json.challengeId, question: json.question };
+}
+
+/* POST /register {name[, challengeId, answer]} -> {token} */
+async function registerSyncToken(
+  { serverUrl, name, challengeId, answer },
+  fetchImpl
+) {
+  const base = normalizeServerUrl(serverUrl);
+  if (!base) throw new Error(tr('サーバーURLが不正です'));
+  if (!validSyncName(name)) throw new Error(tr('登録名が不正です'));
+  const payload = { name };
+  if (challengeId) {
+    if (!Number.isFinite(Number(answer)) || answer === '') {
+      throw new Error(tr('確認の答えを入力してください'));
+    }
+    payload.challengeId = String(challengeId);
+    payload.answer = Number(answer);
+  }
+  const json = await registerRequest(fetchImpl, base + '/register', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  if (!json || typeof json.token !== 'string' || !json.token) {
+    throw new Error(tr('トークンを受け取れませんでした'));
+  }
+  return { token: json.token, name };
+}
+
 function deriveKey(passphrase, salt) {
   return crypto.scryptSync(String(passphrase), salt, SCRYPT.keyLen, {
     N: SCRYPT.N,
@@ -164,8 +265,13 @@ async function syncRound({ serverUrl, token, passphrase, localData }) {
 }
 
 module.exports = {
+  DEFAULT_SYNC_SERVER,
   encryptSyncData,
   decryptSyncData,
   normalizeServerUrl,
+  generateSyncName,
+  validSyncName,
+  fetchRegisterChallenge,
+  registerSyncToken,
   syncRound
 };

@@ -3028,3 +3028,43 @@ html[data-theme="light"] body.page-open .panel {
   background: linear-gradient(165deg, rgba(255,255,255,.97), rgba(var(--pale-rgb),.95));
 }
 .update-notes { white-space: pre-wrap; }
+
+/* Sync hero at the top of the … menu: headline feature, big
+   gradient row with icon, label and live status. */
+.menu-sync-hero {
+  display: flex; align-items: center; gap: 13px; width: 100%;
+  padding: 15px 16px; margin: 2px 0 12px; text-align: left;
+  border-radius: 14px; color: #fff; cursor: pointer;
+  border: 1px solid rgba(255,255,255,.45);
+  background: linear-gradient(135deg,
+    rgba(var(--accent-rgb),.85), rgba(var(--blue-rgb),.85));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.55),
+    0 8px 22px rgba(var(--accent-rgb),.35);
+  transition: transform .16s ease, box-shadow .16s ease,
+    filter .16s ease;
+}
+.menu-sync-hero:hover {
+  filter: brightness(1.08); transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.6),
+    0 11px 26px rgba(var(--accent-rgb),.45);
+}
+.menu-sync-hero:active { transform: translateY(0) scale(.99); }
+.menu-sync-hero .ui-icon { width: 27px; height: 27px; flex: none; }
+.menu-sync-hero .ui-icon svg { width: 100%; height: 100%; }
+.menu-sync-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.menu-sync-label { font-size: 17px; font-weight: 700; letter-spacing: .06em; }
+.menu-sync-sub {
+  font-size: 12px; color: rgba(255,255,255,.85);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+html[data-theme="light"] .menu-sync-hero { color: #fff; }
+
+/* Sync step inside onboarding reuses the dialog fields. */
+.ob-sync {
+  max-width: 520px; margin: 20px auto 0; text-align: left;
+}
+.ob-sync .setting-row input[type="text"],
+.ob-sync .setting-row input[type="password"] {
+  flex: 0 1 280px; min-width: 0; padding: 9px 12px;
+  border-radius: 10px; font-size: 14px;
+}

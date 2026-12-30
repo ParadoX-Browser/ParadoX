@@ -64,5 +64,5 @@
     "dist:flatpak": "electron-builder --linux dir && sh flatpak/build-flatpak.sh",
     "format": "prettier --write \"src/**/*.js\" \"test/**/*.js\" \"scripts/**/*.js\""
   },
-  "version": "1.0.1"
+  "version": "1.0.2"
 }

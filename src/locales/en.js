@@ -626,8 +626,7 @@
     権限: 'Permissions',
     '権限がありません（paradoxRead）': 'Missing permission (paradoxRead)',
     '権限がありません（paradoxWrite）': 'Missing permission (paradoxWrite)',
-    '権限がありません（paradoxLibrary）':
-      'Missing permission (paradoxLibrary)',
+    '権限がありません（paradoxLibrary）': 'Missing permission (paradoxLibrary)',
     次のタブ: 'Next tab',
     次へ: 'Next',
     '次へ（F3）': 'Next (F3)',
@@ -895,25 +894,65 @@
     テキストがありません: 'No text',
     翻訳先と同じ言語です: 'Already in the target language',
     プライバシーポリシーに同意します: 'I agree to the privacy policy',
-    'Hubに拡張機能はありません': 'No extensions on the Hub',
+    Hubに拡張機能はありません: 'No extensions on the Hub',
     審査済み: 'Verified',
     'リンクのみ・自己責任': 'Link only, at your own risk',
     '権限：': 'Permissions: ',
     導入済み: 'Installed',
     入れる: 'Install',
-    'Hubを取得できませんでした': 'Could not fetch the Hub',
-    'HubレジストリURL': 'Hub registry URL',
+    Hubを取得できませんでした: 'Could not fetch the Hub',
+    HubレジストリURL: 'Hub registry URL',
     '空欄で既定のHubを使います。': 'Leave empty to use the default Hub.',
-    'Hubにその拡張機能がありません': 'That extension is not on the Hub',
-    'Hub一覧の形式が不正です': 'The Hub registry format is invalid',
-    'Hubのデータが大きすぎます': 'Hub data is too large',
-    'HubのURLが不正です': 'The Hub URL is invalid',
-    'Hubへの接続がタイムアウトしました': 'Connecting to the Hub timed out',
-    'Hubに接続できませんでした': 'Could not connect to the Hub',
+    Hubにその拡張機能がありません: 'That extension is not on the Hub',
+    Hub一覧の形式が不正です: 'The Hub registry format is invalid',
+    Hubのデータが大きすぎます: 'Hub data is too large',
+    HubのURLが不正です: 'The Hub URL is invalid',
+    Hubへの接続がタイムアウトしました: 'Connecting to the Hub timed out',
+    Hubに接続できませんでした: 'Could not connect to the Hub',
     'Hubの取得に失敗しました（': 'Hub fetch failed (',
     'SHA-256が無いため中止しました': 'Aborted: no SHA-256',
     'SHA-256が一致しないため中止しました': 'Aborted: SHA-256 mismatch',
-    訳文: 'Translation'
+    訳文: 'Translation',
+    自動で登録: 'Register automatically',
+    'サーバー：': 'Server: ',
+    '自動で登録は、Hubの同期サーバーリストから1つ選んで登録します。':
+      'Register automatically picks one server from the Hub sync server list.',
+    '登録できません：': 'Could not register: ',
+    '登録すると今のトークンは新しいものに置き換わります。':
+      'Registering replaces your current token with a new one.',
+    '確認：': 'Check: ',
+    登録: 'Register',
+    'トークンを発行しました。別の端末ではこのトークンと同じパスフレーズを入力してください。':
+      'Token issued. On other devices, enter this token and the same passphrase.',
+    'パスフレーズを決めて「同期を使う」にチェックし、保存してください。':
+      'Choose a passphrase, check "Use sync", and save.',
+    同期サーバーに接続できません: 'Could not connect to the sync server',
+    登録の確認問題を取得できません:
+      'Could not get the registration check question',
+    登録名が不正です: 'Invalid registration name',
+    確認の答えを入力してください: 'Enter the answer to the check question',
+    トークンを受け取れませんでした: 'Could not receive the token',
+    '強さ：弱い': 'Strength: weak',
+    '強さ：普通': 'Strength: fair',
+    '強さ：強い': 'Strength: strong',
+    パスフレーズを入力してください: 'Enter a passphrase',
+    パスフレーズは12文字以上にしてください:
+      'Use a passphrase of at least 12 characters',
+    よく使われるパスフレーズは使えません:
+      'That passphrase is too common to use',
+    同じ文字や単語の繰り返しは使えません:
+      'Repeated characters or words cannot be used',
+    連続した文字や数字は使えません:
+      'Sequences of letters or numbers cannot be used',
+    数字だけの場合は16文字以上にしてください:
+      'Numbers only need at least 16 characters',
+    英字だけの場合は16文字以上にしてください:
+      'Letters only need at least 16 characters',
+    '単語を3つ以上つなぐか、16文字以上にしてください':
+      'Join at least three words, or use at least 16 characters',
+    '文字の種類を増やすか、16文字以上にしてください':
+      'Mix more kinds of characters, or use at least 16 characters',
+    '…メニュー→同期。暗号化して同期': '… menu → Sync. Encrypted sync'
   };
 
   if (typeof module !== 'undefined' && module.exports) {

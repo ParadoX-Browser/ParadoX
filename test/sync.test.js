@@ -83,6 +83,57 @@ test('sync crypto: roundtrip, wrong passphrase rejected, no plaintext', () => {
   assert.throws(() => Sync.decryptSyncData({ v: 1 }, 'x'));
 });
 
+test('sync passphrase gate: weak new passphrases are rejected', () => {
+  const weak = [
+    '',
+    'short-pass',
+    'password',
+    'Password123!',
+    'qwerty123456',
+    '123456789012',
+    '202612291234',
+    'abcdefghijkl',
+    'sunshine2026',
+    'paradox2026!',
+    'aaaaaaaaaaaa1!',
+    'abcabcabcabc',
+    '121212121212',
+    'hello world!',
+    'correct horse',
+    'onlylettersx',
+    'さくらのはなびらがゆれる'
+  ];
+  for (const value of weak) {
+    const assessed = L.assessSyncPassphrase(value);
+    assert.strictEqual(assessed.ok, false, value);
+    assert.strictEqual(assessed.strength, 'weak', value);
+    assert.ok(assessed.reason, value);
+  }
+  assert.match(L.assessSyncPassphrase('short-pass').reason, /12文字以上/);
+});
+
+test('sync passphrase gate: practical passphrases are accepted', () => {
+  const accepted = [
+    'correct horse battery staple',
+    'my dog is named pochi',
+    'Tr0ub4dor&3x',
+    'onlylettersxyzab',
+    '4829163758201946',
+    'さくらのはなびらがゆれるよるのそら',
+    'passwordless-fox-river',
+    'Blue!River42Stone'
+  ];
+  for (const value of accepted) {
+    const assessed = L.assessSyncPassphrase(value);
+    assert.strictEqual(assessed.ok, true, value + ': ' + assessed.reason);
+    assert.ok(['fair', 'strong'].includes(assessed.strength), value);
+  }
+  assert.strictEqual(
+    L.assessSyncPassphrase('correct horse battery staple').strength,
+    'strong'
+  );
+});
+
 test('sync server URL validation', () => {
   assert.strictEqual(
     Sync.normalizeServerUrl('https://sync.example.com/'),
@@ -98,4 +149,165 @@ test('sync server URL validation', () => {
     null
   );
   assert.strictEqual(Sync.normalizeServerUrl(''), null);
+});
+
+test('sync register: generated name is valid and random', () => {
+  const a = Sync.generateSyncName();
+  const b = Sync.generateSyncName();
+  assert.ok(Sync.validSyncName(a));
+  assert.notStrictEqual(a, b);
+  assert.ok(!Sync.validSyncName('bad name!'));
+  assert.ok(!Sync.validSyncName('x'.repeat(65)));
+});
+
+test('sync register: challenge + token flow against a fixture', async () => {
+  const calls = [];
+  const fakeFetch = async (url, init) => {
+    calls.push({ url, init });
+    if (url.endsWith('/register/challenge')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ challengeId: 'c1', question: '4 + 4 = ?' })
+      };
+    }
+    const body = JSON.parse(init.body);
+    assert.strictEqual(body.challengeId, 'c1');
+    assert.strictEqual(body.answer, 8);
+    assert.ok(Sync.validSyncName(body.name));
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ token: 'tok-123' })
+    };
+  };
+  const challenge = await Sync.fetchRegisterChallenge(
+    Sync.DEFAULT_SYNC_SERVER,
+    fakeFetch
+  );
+  assert.strictEqual(challenge.question, '4 + 4 = ?');
+  const done = await Sync.registerSyncToken(
+    {
+      serverUrl: Sync.DEFAULT_SYNC_SERVER,
+      name: Sync.generateSyncName(),
+      challengeId: challenge.challengeId,
+      answer: 8
+    },
+    fakeFetch
+  );
+  assert.strictEqual(done.token, 'tok-123');
+  assert.strictEqual(calls.length, 2);
+  assert.ok(calls[1].url.endsWith('/register'));
+});
+
+test('sync register: server error and bad input surface', async () => {
+  const failFetch = async () => ({
+    ok: false,
+    status: 400,
+    json: async () => ({ error: '答えが違います' })
+  });
+  await assert.rejects(
+    Sync.registerSyncToken(
+      {
+        serverUrl: Sync.DEFAULT_SYNC_SERVER,
+        name: 'paradox-test',
+        challengeId: 'c1',
+        answer: 1
+      },
+      failFetch
+    ),
+    /答えが違います/
+  );
+  await assert.rejects(
+    Sync.registerSyncToken(
+      {
+        serverUrl: Sync.DEFAULT_SYNC_SERVER,
+        name: 'bad name!',
+        challengeId: 'c1',
+        answer: 1
+      },
+      failFetch
+    )
+  );
+  await assert.rejects(
+    Sync.fetchRegisterChallenge('ftp://x.example', failFetch)
+  );
+});
+
+test('sync register: no confirmation question registers directly', async () => {
+  const goneFetch = async (url, init) => {
+    if (url.endsWith('/register/challenge')) {
+      return { ok: false, status: 404, json: async () => ({}) };
+    }
+    const body = JSON.parse(init.body);
+    assert.ok(Sync.validSyncName(body.name));
+    assert.ok(!('challengeId' in body));
+    assert.ok(!('answer' in body));
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ token: 'tok-direct' })
+    };
+  };
+  const challenge = await Sync.fetchRegisterChallenge(
+    Sync.DEFAULT_SYNC_SERVER,
+    goneFetch
+  );
+  assert.strictEqual(challenge, null);
+  const done = await Sync.registerSyncToken(
+    { serverUrl: Sync.DEFAULT_SYNC_SERVER, name: Sync.generateSyncName() },
+    goneFetch
+  );
+  assert.strictEqual(done.token, 'tok-direct');
+
+  const explicitFetch = async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ required: false })
+  });
+  assert.strictEqual(
+    await Sync.fetchRegisterChallenge(Sync.DEFAULT_SYNC_SERVER, explicitFetch),
+    null
+  );
+});
+
+test('sync merge: unknown fields and vault ciphertext survive', () => {
+  const local = L.extractSyncData(
+    { bookmarks: [], sections: { normal: [], temp: [] } },
+    1000
+  );
+  const remote = {
+    ...L.extractSyncData(
+      { bookmarks: [], sections: { normal: [], temp: [] } },
+      2000
+    ),
+    android: { zoomPercent: 120 },
+    passwordVault: { version: 2, blob: 'ciphertext' },
+    tabs: [{ id: 'must-not-carry' }]
+  };
+  const merged = L.mergeSyncData(local, remote);
+  assert.deepStrictEqual(merged.android, { zoomPercent: 120 });
+  assert.deepStrictEqual(merged.passwordVault, {
+    version: 2,
+    blob: 'ciphertext'
+  });
+  assert.ok(!('tabs' in merged));
+  // A newer null vault never erases an older non-null one.
+  const merged2 = L.mergeSyncData(
+    { ...remote, updatedAt: 1000 },
+    { ...local, updatedAt: 3000, passwordVault: null }
+  );
+  assert.deepStrictEqual(merged2.passwordVault, {
+    version: 2,
+    blob: 'ciphertext'
+  });
+  // Apply + extract round-trips the carried fields.
+  const state = { sections: { normal: [], temp: [] } };
+  L.applySyncData(state, merged);
+  const again = L.extractSyncData(state, 4000);
+  assert.deepStrictEqual(again.android, { zoomPercent: 120 });
+  assert.deepStrictEqual(again.passwordVault, {
+    version: 2,
+    blob: 'ciphertext'
+  });
 });

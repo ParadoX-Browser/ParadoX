@@ -34,7 +34,8 @@ const {
   originOfUrl,
   downloadModeForPartition,
   sanitizeDownloadFilename,
-  uniqueDownloadFilename
+  uniqueDownloadFilename,
+  assessSyncPassphrase
 } = require('./logic');
 const Ai = require('./ai');
 const Ext = require('./extensions');
@@ -3213,7 +3214,9 @@ function syncStatusOf(cfg) {
   return {
     enabled: cfg.enabled === true,
     serverUrl: cfg.serverUrl || '',
+    serverName: cfg.serverName || '',
     hasToken: !!cfg.token,
+    accountName: cfg.accountName || '',
     hasPassphrase: !!cfg.passphrase,
     lastSyncAt: cfg.lastSyncAt || null,
     lastVersion: cfg.lastVersion || 0,
@@ -3226,11 +3229,25 @@ ParadoxApi.ipcHandle('paradox:sync-status', () =>
 ParadoxApi.ipcHandle('paradox:sync-configure', (_e, req) => {
   const cfg = readSyncConfig();
   const r = req || {};
+  if (typeof r.passphrase === 'string' && r.passphrase) {
+    /* Re-entering the already-stored passphrase is not a
+       change, so an older weak passphrase is not retroactively
+       invalidated. A new or changed one must pass the gate
+       before anything else in the config is touched. */
+    const existing = cfg.passphrase ? decryptApiKey(cfg.passphrase) : null;
+    if (r.passphrase !== existing) {
+      const assessed = assessSyncPassphrase(r.passphrase);
+      if (!assessed.ok) return { ok: false, error: tr(assessed.reason) };
+    }
+  }
   if (typeof r.serverUrl === 'string') {
     const url = Sync.normalizeServerUrl(r.serverUrl);
     if (r.serverUrl.trim() && !url) {
       return { ok: false, error: tr('サーバーURLが不正です') };
     }
+    /* A hand-typed URL is no longer the Hub-listed server
+       the stored name came from. */
+    if ((url || '') !== (cfg.serverUrl || '')) cfg.serverName = '';
     cfg.serverUrl = url || '';
   }
   if (typeof r.token === 'string' && r.token.trim()) {
@@ -3249,6 +3266,152 @@ ParadoxApi.ipcHandle('paradox:sync-configure', (_e, req) => {
   writeSyncConfig(cfg);
   logLine('sync configured enabled=' + (cfg.enabled === true));
   return { ok: true, status: syncStatusOf(cfg) };
+});
+/* Automatic token registration: the account name is generated
+   here and the issued token is stored encrypted right away.
+   The server's arithmetic confirmation, when it asks one,
+   is answered by the user in the sync UI. The token is
+   returned once so the user can copy it to other devices
+   (every device must share the same token + passphrase).
+
+   Which server: an already-configured server URL is kept
+   as-is and never swapped. Otherwise the ParadoX Hub
+   sync-server list is fetched and one listed server is
+   picked (weighted by declared capacity, see
+   Hub.orderSyncServers) so new accounts spread across
+   operators; failures fall through to the next candidate.
+   When the registry cannot be fetched, or lists nothing
+   usable, the default public server is the fallback. */
+async function syncRegisterCandidates(cfg, registryUrl) {
+  if (cfg.serverUrl) {
+    return [{ url: cfg.serverUrl, name: cfg.serverName || '' }];
+  }
+  let listed = [];
+  try {
+    listed = Hub.orderSyncServers(await Hub.fetchSyncServers(registryUrl));
+  } catch (_e) {
+    /* offline / registry down: default server below */
+  }
+  const candidates = listed.map((s) => ({ url: s.url, name: s.name }));
+  if (!candidates.some((c) => c.url === Sync.DEFAULT_SYNC_SERVER)) {
+    candidates.push({ url: Sync.DEFAULT_SYNC_SERVER, name: '' });
+  }
+  return candidates;
+}
+/* The candidate chosen by the challenge step, kept until the
+   register step so a confirmation answer goes back to the
+   server that asked it. */
+let syncPendingRegister = null;
+ParadoxApi.ipcHandle(
+  'paradox:sync-register-challenge',
+  async (_e, registryUrl) => {
+    try {
+      const cfg = readSyncConfig();
+      const candidates = await syncRegisterCandidates(cfg, registryUrl);
+      let lastError = null;
+      for (let i = 0; i < candidates.length; i++) {
+        try {
+          const challenge = await Sync.fetchRegisterChallenge(
+            candidates[i].url
+          );
+          syncPendingRegister = {
+            candidate: candidates[i],
+            rest: candidates.slice(i + 1),
+            at: Date.now()
+          };
+          /* challenge is null when the server registers
+             without a confirmation question; the UI then
+             registers at once. */
+          return { ok: true, challenge, server: candidates[i] };
+        } catch (err) {
+          lastError = err;
+        }
+      }
+      throw lastError || new Error(tr('同期サーバーに接続できません'));
+    } catch (err) {
+      return {
+        ok: false,
+        error: err && err.message ? err.message : String(err)
+      };
+    }
+  }
+);
+ParadoxApi.ipcHandle('paradox:sync-register', async (_e, req) => {
+  try {
+    const cfg = readSyncConfig();
+    const r = req || {};
+    const pending =
+      syncPendingRegister && Date.now() - syncPendingRegister.at < 600000
+        ? syncPendingRegister
+        : null;
+    syncPendingRegister = null;
+    let candidates;
+    if (cfg.serverUrl) {
+      candidates = [{ url: cfg.serverUrl, name: cfg.serverName || '' }];
+    } else if (pending) {
+      candidates = [pending.candidate, ...pending.rest];
+    } else {
+      candidates = await syncRegisterCandidates(cfg, r.registryUrl);
+    }
+    /* A confirmation answer is bound to the server that
+       asked, so that path tries only the first candidate.
+       Without one, failures fall through to the next
+       listed server; a fallback that asks a question is
+       reported back so the UI can collect the answer. */
+    const attempts = r.challengeId ? candidates.slice(0, 1) : candidates;
+    let lastError = null;
+    for (let i = 0; i < attempts.length; i++) {
+      const target = attempts[i];
+      try {
+        if (!r.challengeId && i > 0) {
+          const challenge = await Sync.fetchRegisterChallenge(target.url);
+          if (challenge) {
+            syncPendingRegister = {
+              candidate: target,
+              rest: attempts.slice(i + 1),
+              at: Date.now()
+            };
+            return {
+              ok: false,
+              needChallenge: true,
+              challenge,
+              server: target
+            };
+          }
+        }
+        const { token, name } = await Sync.registerSyncToken({
+          serverUrl: target.url,
+          name: Sync.generateSyncName(),
+          challengeId: r.challengeId,
+          answer: r.answer
+        });
+        if (!cfg.serverUrl) {
+          cfg.serverUrl = target.url;
+          cfg.serverName = target.name || '';
+        }
+        cfg.token = encryptApiKey(token);
+        cfg.accountName = name;
+        if (cfg.passphrase) cfg.enabled = true;
+        writeSyncConfig(cfg);
+        logLine('sync token registered name=' + name + ' server=' + target.url);
+        return {
+          ok: true,
+          token,
+          name,
+          server: target,
+          status: syncStatusOf(cfg)
+        };
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw lastError || new Error(tr('同期サーバーに接続できません'));
+  } catch (err) {
+    return {
+      ok: false,
+      error: err && err.message ? err.message : String(err)
+    };
+  }
 });
 let syncInFlight = null;
 ParadoxApi.ipcHandle('paradox:sync-now', async (_e, localData) => {
@@ -4730,10 +4893,7 @@ function pendingExtPayload(prepared) {
   const token = crypto.randomBytes(12).toString('hex');
   pendingExtInstalls.set(token, prepared);
   logLine(
-    'extension install pending id=' +
-      prepared.id +
-      ' source=' +
-      prepared.source
+    'extension install pending id=' + prepared.id + ' source=' + prepared.source
   );
   return {
     token,
@@ -4744,10 +4904,7 @@ function pendingExtPayload(prepared) {
     sites: prepared.info.sites,
     warnings: prepared.info.warnings,
     isUpdate: prepared.isUpdate,
-    icon: extensionIconDataUrl(
-      prepared.manifestRoot,
-      prepared.info.iconPath
-    )
+    icon: extensionIconDataUrl(prepared.manifestRoot, prepared.info.iconPath)
   };
 }
 
@@ -4760,10 +4917,7 @@ ParadoxApi.ipcHandle('paradox:ext-hub-list', async (_e, registryUrl) => {
     const entries = await Hub.fetchRegistry(registryUrl);
     return {
       ok: true,
-      entries: Hub.annotateInstalled(
-        entries,
-        Ext.listInstalled(userDataDir())
-      )
+      entries: Hub.annotateInstalled(entries, Ext.listInstalled(userDataDir()))
     };
   } catch (err) {
     return {
@@ -5000,6 +5154,15 @@ ParadoxApi.ipcHandle('paradox:ext-api', async (e, method, args) => {
 
 ParadoxApi.ipcHandle('paradox:app-info', () => ({
   version: ParadoxApi.appVersion(),
+  // Display version carries the platform letter (W=Windows,
+  // L=Linux, per the version naming rule); the numeric version
+  // stays bare for update comparison and pack compatibility.
+  displayVersion:
+    (process.platform === 'win32'
+      ? 'W'
+      : process.platform === 'linux'
+        ? 'L'
+        : '') + ParadoxApi.appVersion(),
   platform: process.platform,
   arch: process.arch,
   electron: ENGINE.electron,

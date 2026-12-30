@@ -79,6 +79,9 @@ contextBridge.exposeInMainWorld('paradox', {
   syncStatus: () => ipcRenderer.invoke('paradox:sync-status'),
   syncConfigure: (req) => ipcRenderer.invoke('paradox:sync-configure', req),
   syncNow: (localData) => ipcRenderer.invoke('paradox:sync-now', localData),
+  syncRegisterChallenge: (registryUrl) =>
+    ipcRenderer.invoke('paradox:sync-register-challenge', registryUrl || ''),
+  syncRegister: (req) => ipcRenderer.invoke('paradox:sync-register', req),
   updateStatus: () => ipcRenderer.invoke('paradox:update-status'),
   updateConfigure: (req) => ipcRenderer.invoke('paradox:update-configure', req),
   updateCheck: () => ipcRenderer.invoke('paradox:update-check'),

@@ -58,7 +58,10 @@ test('parseRegistry keeps only installable published extensions', () => {
       'junk'
     ]
   });
-  assert.deepEqual(entries.map((e) => e.id), ['sample-ext']);
+  assert.deepEqual(
+    entries.map((e) => e.id),
+    ['sample-ext']
+  );
   assert.equal(entries[0].tier, 'verified');
   assert.deepEqual(entries[0].permissions, GOOD.permissions);
   assert.throws(() => Hub.parseRegistry({ nope: true }), /形式が不正/);
@@ -160,16 +163,20 @@ test('localhost registry: fetch -> verify -> stage -> hubId recorded', async () 
   const server = http.createServer((req, res) => {
     if (req.url === '/registry.json') {
       res.setHeader('content-type', 'application/json');
-      res.end(JSON.stringify({
-        generatedAt: '2026-12-26T00:00:00Z',
-        entries: [{
-          ...GOOD,
-          id: 'hub-sample',
-          name: 'Hub Sample',
-          download: base + '/files/hub-sample.zip',
-          sha256: sha256(zip)
-        }]
-      }));
+      res.end(
+        JSON.stringify({
+          generatedAt: '2026-12-26T00:00:00Z',
+          entries: [
+            {
+              ...GOOD,
+              id: 'hub-sample',
+              name: 'Hub Sample',
+              download: base + '/files/hub-sample.zip',
+              sha256: sha256(zip)
+            }
+          ]
+        })
+      );
     } else if (req.url === '/files/hub-sample.zip') {
       res.setHeader('content-type', 'application/zip');
       res.end(zip);
@@ -210,10 +217,7 @@ test('localhost registry: fetch -> verify -> stage -> hubId recorded', async () 
     assert.equal(installed.hubId, 'hub-sample');
     const list = Ext.listInstalled(userData);
     assert.equal(list[0].hubId, 'hub-sample');
-    assert.equal(
-      Hub.annotateInstalled(entries, list)[0].state,
-      'installed'
-    );
+    assert.equal(Hub.annotateInstalled(entries, list)[0].state, 'installed');
 
     /* Tampered bytes never reach prepareInstall. */
     await assert.rejects(
@@ -236,5 +240,87 @@ test('localhost registry: fetch -> verify -> stage -> hubId recorded', async () 
   } finally {
     server.close();
     fs.rmSync(userData, { recursive: true, force: true });
+  }
+});
+
+const SYNC_SERVER = {
+  id: 'sync-one',
+  category: 'sync-server',
+  status: 'published',
+  name: 'Server One',
+  author: 'Someone',
+  homepage: 'https://sync1.example.com/',
+  capacity: '1人16MBまで、利用者200人まで'
+};
+
+test('parseSyncServers keeps only published https sync servers', () => {
+  const servers = Hub.parseSyncServers({
+    entries: [
+      SYNC_SERVER,
+      { ...SYNC_SERVER, id: 'sync-two', homepage: 'https://sync2.example.com' },
+      { ...SYNC_SERVER, id: 'sync-pending', status: 'pending-approval' },
+      { ...SYNC_SERVER, id: 'sync-http', homepage: 'http://sync3.example.com' },
+      { ...SYNC_SERVER, id: 'sync-dup' },
+      { ...SYNC_SERVER, id: 'sync-noname', name: '  ' },
+      { ...GOOD },
+      null,
+      'junk'
+    ]
+  });
+  assert.deepEqual(
+    servers.map((s) => s.id),
+    ['sync-one', 'sync-two']
+  );
+  /* Trailing slash is stripped; capacity text gives the weight. */
+  assert.equal(servers[0].url, 'https://sync1.example.com');
+  assert.equal(servers[0].weight, 200);
+  assert.throws(() => Hub.parseSyncServers({ nope: true }), /形式が不正/);
+});
+
+test('orderSyncServers: weighted shuffle keeps every candidate', () => {
+  const servers = [
+    { id: 'big', url: 'https://big.example.com', weight: 900 },
+    { id: 'small', url: 'https://small.example.com', weight: 100 },
+    { id: 'unknown', url: 'https://unknown.example.com', weight: 0 }
+  ];
+  /* rng near 0 picks the first pool entry each round. */
+  assert.deepEqual(
+    Hub.orderSyncServers(servers, () => 0).map((s) => s.id),
+    ['big', 'small', 'unknown']
+  );
+  /* rng near 1 picks from the tail. */
+  assert.deepEqual(
+    Hub.orderSyncServers(servers, () => 0.999).map((s) => s.id),
+    ['unknown', 'small', 'big']
+  );
+  /* Over many draws the bigger server is picked first more
+     often, but the small one still gets its share. */
+  let bigFirst = 0;
+  let smallFirst = 0;
+  for (let i = 0; i < 2000; i++) {
+    const first = Hub.orderSyncServers(servers.slice(0, 2))[0].id;
+    if (first === 'big') bigFirst++;
+    else smallFirst++;
+  }
+  assert.ok(bigFirst > smallFirst * 3, bigFirst + ' vs ' + smallFirst);
+  assert.ok(smallFirst > 50, 'small server still picked: ' + smallFirst);
+  assert.deepEqual(Hub.orderSyncServers([]), []);
+});
+
+test('fetchSyncServers reads the registry over localhost', async () => {
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ entries: [SYNC_SERVER, { ...GOOD }] }));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const base = 'http://127.0.0.1:' + server.address().port;
+    const servers = await Hub.fetchSyncServers(base + '/registry.json');
+    assert.deepEqual(
+      servers.map((s) => s.id),
+      ['sync-one']
+    );
+  } finally {
+    server.close();
   }
 });

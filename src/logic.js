@@ -1561,10 +1561,259 @@ function uniqueDownloadFilename(name, taken) {
  * Known limitation: deletions do not propagate — an item
  * deleted on one side can come back from the other side's
  * union until both sides have synced past the deletion. */
+/* Sync passphrase strength gate for new/changed passphrases.
+   The sync payload is encrypted client-side (scrypt +
+   AES-256-GCM), so a weak passphrase is the practical attack
+   surface if a server operator keeps the ciphertext and runs
+   a dictionary attack offline. This is deliberately a light,
+   practical check — length first, common passwords and obvious
+   patterns rejected, long word phrases accepted — not a
+   composition-rule maze. Existing stored passphrases are not
+   re-judged here; callers only run this on new input. */
+const WEAK_SYNC_PASSPHRASES = new Set([
+  'password',
+  'passphrase',
+  'qwerty',
+  'qwertyuiop',
+  'asdfghjkl',
+  'zxcvbnm',
+  'letmein',
+  'admin',
+  'administrator',
+  'welcome',
+  'monkey',
+  'dragon',
+  'football',
+  'baseball',
+  'iloveyou',
+  'sunshine',
+  'princess',
+  'superman',
+  'batman',
+  'computer',
+  'internet',
+  'shadow',
+  'master',
+  'freedom',
+  'whatever',
+  'trustnoone',
+  'starwars',
+  'pokemon',
+  'naruto',
+  'paradox',
+  'pararel',
+  'browser',
+  'secret',
+  'changeme',
+  'default',
+  'guest',
+  'login',
+  'helloworld',
+  'japan',
+  'tokyo',
+  'sakura',
+  'abcd1234',
+  'abc123',
+  '123456',
+  '12345678',
+  '123456789',
+  '1234567890',
+  '111111',
+  '000000'
+]);
+
+function assessSyncPassphrase(passphrase) {
+  const value = String(passphrase == null ? '' : passphrase);
+  const chars = Array.from(value);
+  const weak = (reason) => ({ ok: false, strength: 'weak', reason });
+  if (!value) return weak('パスフレーズを入力してください');
+  if (chars.length < 12) {
+    return weak('パスフレーズは12文字以上にしてください');
+  }
+
+  const folded = value
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[@4]/g, 'a')
+    .replace(/0/g, 'o')
+    .replace(/[1!|]/g, 'i')
+    .replace(/3/g, 'e')
+    .replace(/[5$]/g, 's')
+    .replace(/7/g, 't');
+  const compactVariants = [
+    value
+      .normalize('NFKC')
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, ''),
+    folded.replace(/[^a-z0-9]/g, '')
+  ];
+  for (const compact of compactVariants) {
+    const compactCore = compact.replace(/[0-9]+$/g, '');
+    for (const common of WEAK_SYNC_PASSPHRASES) {
+      if (
+        compact === common ||
+        compactCore === common ||
+        (compact.length <= common.length + 4 &&
+          (compact.startsWith(common) || compact.endsWith(common)))
+      ) {
+        return weak('よく使われるパスフレーズは使えません');
+      }
+    }
+  }
+
+  const lowerChars = Array.from(value.normalize('NFKC').toLowerCase());
+  const unique = new Set(lowerChars);
+  let longestRun = 1;
+  let run = 1;
+  for (let i = 1; i < lowerChars.length; i++) {
+    run = lowerChars[i] === lowerChars[i - 1] ? run + 1 : 1;
+    longestRun = Math.max(longestRun, run);
+  }
+  let repeatedPattern = unique.size <= 2 || longestRun >= 8;
+  for (let period = 1; period <= 4 && !repeatedPattern; period++) {
+    let matches = 0;
+    for (let i = period; i < lowerChars.length; i++) {
+      if (lowerChars[i] === lowerChars[i - period]) matches++;
+    }
+    if (
+      lowerChars.length >= period * 3 &&
+      matches / (lowerChars.length - period) >= 0.85
+    ) {
+      repeatedPattern = true;
+    }
+  }
+  const words = value.trim().split(/\s+/).filter(Boolean);
+  if (
+    words.length >= 3 &&
+    new Set(words.map((w) => w.toLowerCase())).size === 1
+  ) {
+    repeatedPattern = true;
+  }
+  if (repeatedPattern) {
+    return weak('同じ文字や単語の繰り返しは使えません');
+  }
+
+  const sequenceRows = [
+    '01234567890',
+    'abcdefghijklmnopqrstuvwxyz',
+    'qwertyuiop',
+    'asdfghjkl',
+    'zxcvbnm',
+    'azertyuiop'
+  ];
+  const compactLower = value
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+  let longestSequence = 1;
+  for (const row of sequenceRows) {
+    const reversed = Array.from(row).reverse().join('');
+    for (const sequence of [row, reversed]) {
+      let current = compactLower && sequence.includes(compactLower[0]) ? 1 : 0;
+      for (let i = 1; i < compactLower.length; i++) {
+        const prev = sequence.indexOf(compactLower[i - 1]);
+        const next = sequence.indexOf(compactLower[i]);
+        current = prev >= 0 && next === prev + 1 ? current + 1 : 1;
+        longestSequence = Math.max(longestSequence, current);
+      }
+    }
+  }
+  if (
+    longestSequence >= 10 ||
+    (longestSequence >= 8 &&
+      longestSequence / Math.max(1, compactLower.length) >= 0.65)
+  ) {
+    return weak('連続した文字や数字は使えません');
+  }
+
+  const classes = [
+    /[a-z]/.test(value),
+    /[A-Z]/.test(value),
+    /[0-9]/.test(value),
+    /\s/.test(value),
+    /[^\p{L}\p{N}\s]/u.test(value),
+    /[^\x00-\x7F]/.test(value)
+  ].filter(Boolean).length;
+  if (/^[0-9]+$/.test(value) && chars.length < 16) {
+    return weak('数字だけの場合は16文字以上にしてください');
+  }
+  if (/^[A-Za-z]+$/.test(value) && chars.length < 16) {
+    return weak('英字だけの場合は16文字以上にしてください');
+  }
+  if (/^[\p{L}\s]+$/u.test(value) && words.length < 3 && chars.length < 16) {
+    return weak('単語を3つ以上つなぐか、16文字以上にしてください');
+  }
+  if (classes < 2 && chars.length < 16) {
+    return weak('文字の種類を増やすか、16文字以上にしてください');
+  }
+
+  const strong =
+    chars.length >= 20 ||
+    words.length >= 4 ||
+    (chars.length >= 16 && classes >= 3);
+  return {
+    ok: true,
+    strength: strong ? 'strong' : 'fair',
+    reason: ''
+  };
+}
+
+/* Top-level sync fields this build does not understand (for
+   example the Android client's "android" object, or a future
+   client's data) are carried through untouched instead of
+   being dropped, so syncing with another client never erases
+   its data. The password vault ciphertext ("passwordVault",
+   decided 2026-12-30 to sync encrypted) is carried the same
+   way: a non-null vault is never replaced by null. Fields
+   that must never sync are excluded even if a payload
+   contains them. */
+const SYNC_KNOWN_FIELDS = new Set([
+  'syncVersion',
+  'updatedAt',
+  'bookmarks',
+  'library',
+  'widgets',
+  'tileOrder',
+  'sections',
+  'activeSection',
+  'settings',
+  'shortcuts',
+  'searchHistory',
+  'seededWebApps',
+  'passwordVault'
+]);
+const SYNC_NEVER_FIELDS = new Set([
+  'tabs',
+  'cookies',
+  'favicons',
+  'secret',
+  'mode',
+  'activeTabId',
+  'activeTabByMode'
+]);
+
+function syncExtrasOf(data) {
+  const extras = {};
+  if (!data || typeof data !== 'object') return extras;
+  for (const key of Object.keys(data)) {
+    if (SYNC_KNOWN_FIELDS.has(key) || SYNC_NEVER_FIELDS.has(key)) continue;
+    extras[key] = data[key];
+  }
+  return extras;
+}
+
 function extractSyncData(state, now) {
   const st = state || {};
   const clone = (v) => JSON.parse(JSON.stringify(v == null ? null : v));
   return {
+    ...clone(syncExtrasOf(st.syncExtras || {})),
+    passwordVault: clone(
+      st.passwordVault != null
+        ? st.passwordVault
+        : st.syncExtras && st.syncExtras.passwordVault != null
+          ? st.syncExtras.passwordVault
+          : null
+    ),
     syncVersion: 1,
     updatedAt: now || Date.now(),
     bookmarks: clone(st.bookmarks || []),
@@ -1610,7 +1859,20 @@ function mergeSyncData(local, remote) {
   if (!local || typeof local !== 'object') return remote;
   const localNewer = (local.updatedAt || 0) >= (remote.updatedAt || 0);
   const newer = localNewer ? local : remote;
+  const older = localNewer ? remote : local;
   const merged = {
+    // Unknown fields survive the merge (newer side wins), and a
+    // non-null password vault is never replaced by null.
+    ...syncExtrasOf(older),
+    ...syncExtrasOf(newer),
+    passwordVault:
+      local.passwordVault != null && remote.passwordVault != null
+        ? newer.passwordVault
+        : local.passwordVault != null
+          ? local.passwordVault
+          : remote.passwordVault != null
+            ? remote.passwordVault
+            : null,
     syncVersion: 1,
     updatedAt: Math.max(local.updatedAt || 0, remote.updatedAt || 0),
     bookmarks: mergeSyncItems(local.bookmarks, remote.bookmarks, localNewer),
@@ -1679,6 +1941,12 @@ function applySyncData(state, data) {
     state.searchHistory = data.searchHistory;
   }
   if (data.seededWebApps === true) state.seededWebApps = true;
+  // Carry unknown fields (and the vault ciphertext) so the
+  // next extract sends them back instead of erasing them.
+  state.syncExtras = syncExtrasOf(data);
+  if (data.passwordVault != null) {
+    state.passwordVault = data.passwordVault;
+  }
   return state;
 }
 
@@ -1710,7 +1978,9 @@ const EXT_EVENT_QUEUE_MAX = 500;
 /* Append to the ring buffer, dropping the oldest events. */
 function pushExtEvent(queue, event, max) {
   queue.push(event);
-  const cap = Number.isFinite(max) ? Math.max(1, Math.floor(max)) : EXT_EVENT_QUEUE_MAX;
+  const cap = Number.isFinite(max)
+    ? Math.max(1, Math.floor(max))
+    : EXT_EVENT_QUEUE_MAX;
   while (queue.length > cap) queue.shift();
   return queue;
 }
@@ -1744,9 +2014,7 @@ function filterExtEvents(queue, opts) {
     Array.isArray(o.types) && o.types.length ? new Set(o.types) : null;
   const granted = o.granted || {};
   const allowed = (area) =>
-    area === 'read'
-      ? !!(granted.read || granted.write)
-      : !!granted[area];
+    area === 'read' ? !!(granted.read || granted.write) : !!granted[area];
   const inScope = (event) => {
     const area = EXT_EVENT_PERMISSIONS[event.type];
     if (!area || !allowed(area)) return false;
@@ -1855,6 +2123,7 @@ const ParadoxLogic = {
   downloadModeForPartition,
   sanitizeDownloadFilename,
   uniqueDownloadFilename,
+  assessSyncPassphrase,
   extractSyncData,
   mergeSyncData,
   applySyncData,
