@@ -106,10 +106,10 @@ final class BrowserStore: ObservableObject {
         let ownerSection = section(id: tab.sectionID) ?? mainSection(for: tab.mode)
         configuration.websiteDataStore = dataStoreProvider.dataStore(for: ownerSection)
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
+        configuration.applicationNameForUserAgent = "ParadoX/\(BrowserStore.displayVersion)"
 
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.allowsBackForwardNavigationGestures = false
-        webView.applicationNameForUserAgent = "ParadoX/\(BrowserStore.displayVersion)"
         let delegate = WebViewDelegate(store: self, tabID: tab.id)
         webView.navigationDelegate = delegate
         webView.uiDelegate = delegate
