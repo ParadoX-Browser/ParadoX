@@ -137,7 +137,11 @@ jobs:
           print("API キーを一時ファイルへ復元しました（内容は表示しません）。")
           PYEOF
 
-      - name: Archive (automatic signing via App Store Connect API)
+      # アーカイブは署名なしで行い、署名は書き出し（exportArchive）時に
+      # App Store 配布用として付けます。アーカイブ時に自動署名を使うと
+      # 開発用プロファイルが必要になり、端末が1台も登録されていないチームでは
+      # 「Your team has no devices」エラーで失敗するためです。
+      - name: Archive (unsigned; signing happens at export)
         run: |
           xcodebuild \
             -project ParadoX.xcodeproj \
@@ -147,12 +151,10 @@ jobs:
             -archivePath "$RUNNER_TEMP/ParadoX.xcarchive" \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
             CODE_SIGN_STYLE=Automatic \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
             MARKETING_VERSION="$MARKETING_VERSION" \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$RUNNER_TEMP/appstoreconnect/AuthKey.p8" \
-            -authenticationKeyID "$APP_STORE_CONNECT_API_KEY_ID" \
-            -authenticationKeyIssuerID "$APP_STORE_CONNECT_API_ISSUER_ID" \
             archive
 
       - name: Create ExportOptions.plist
