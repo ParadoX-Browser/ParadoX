@@ -1,0 +1,48 @@
+name: iOS TestFlight (template, manual only)
+
+# これは雛形です。署名・提出に必要な秘密情報はリポジトリに置かず、
+# GitHub Secrets に登録してから手動実行してください。
+# 必要な Secrets 名は ios/README.md の「TestFlight へ上げるために必要なもの」を参照。
+# 現段階では Secrets の有無を確認したうえで、未配線であることを明示して終了します。
+
+on:
+  workflow_dispatch:
+
+jobs:
+  testflight-template:
+    runs-on: macos-14
+    defaults:
+      run:
+        working-directory: ios
+    env:
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+      APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+      APP_STORE_CONNECT_API_KEY_P8_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8_BASE64 }}
+      PARADOX_BUNDLE_ID: ${{ secrets.PARADOX_BUNDLE_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check required secrets are present (values are never printed)
+        run: |
+          missing=0
+          for name in APPLE_TEAM_ID APP_STORE_CONNECT_API_KEY_ID \
+                      APP_STORE_CONNECT_API_ISSUER_ID \
+                      APP_STORE_CONNECT_API_KEY_P8_BASE64 PARADOX_BUNDLE_ID; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Secret $name is not set."
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "必要な Secrets が揃っていないため終了します。ios/README.md を参照してください。"
+            exit 1
+          fi
+          echo "Secrets の存在確認は完了しました（値は表示していません）。"
+
+      - name: Not wired yet
+        run: |
+          echo "::error::TestFlight 提出ステップは未配線の雛形です。"
+          echo "正式な Bundle ID の登録と App Store Connect のアプリ作成が済んでから、"
+          echo "archive → export → altool / Transporter 提出のステップをここへ追加してください。"
+          exit 1
