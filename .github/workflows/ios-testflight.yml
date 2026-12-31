@@ -1,34 +1,58 @@
-name: iOS TestFlight (template, manual only)
+name: iOS TestFlight (manual only)
 
-# これは雛形です。署名・提出に必要な秘密情報はリポジトリに置かず、
-# GitHub Secrets に登録してから手動実行してください。
-# 必要な Secrets 名は ios/README.md の「TestFlight へ上げるために必要なもの」を参照。
-# 現段階では Secrets の有無を確認したうえで、未配線であることを明示して終了します。
+# TestFlight へ提出するワークフローです。手動実行（workflow_dispatch）のみで、
+# push では自動実行しません。
+# 署名・提出に必要な秘密情報はリポジトリに置かず、GitHub Secrets に登録します。
+# 必要な Secrets 名と手続きは ios/README.md の
+# 「TestFlight へ上げるために必要なもの」を参照してください。
+# Secrets は Apple Developer アカウントを持つ側が GitHub の設定画面から直接登録し、
+# チャットやコミットに貼らないでください。
 
 on:
   workflow_dispatch:
+    inputs:
+      marketing_version:
+        description: 'バージョン表記（例: I1.0.0。空欄なら ios/project.yml の値）'
+        required: false
+        default: ''
+        type: string
+      build_number:
+        description: 'ビルド番号の上書き（空欄なら実行番号で単調増加）'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-testflight
+  cancel-in-progress: false
 
 jobs:
-  testflight-template:
+  testflight:
     runs-on: macos-15
     defaults:
       run:
         working-directory: ios
     env:
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      PARADOX_BUNDLE_ID: ${{ secrets.PARADOX_BUNDLE_ID }}
       APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
       APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
       APP_STORE_CONNECT_API_KEY_P8_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8_BASE64 }}
-      PARADOX_BUNDLE_ID: ${{ secrets.PARADOX_BUNDLE_ID }}
+      MARKETING_VERSION_INPUT: ${{ inputs.marketing_version }}
+      BUILD_NUMBER_INPUT: ${{ inputs.build_number }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Check required secrets are present (values are never printed)
         run: |
           missing=0
-          for name in APPLE_TEAM_ID APP_STORE_CONNECT_API_KEY_ID \
+          for name in APPLE_TEAM_ID PARADOX_BUNDLE_ID \
+                      APP_STORE_CONNECT_API_KEY_ID \
                       APP_STORE_CONNECT_API_ISSUER_ID \
-                      APP_STORE_CONNECT_API_KEY_P8_BASE64 PARADOX_BUNDLE_ID; do
+                      APP_STORE_CONNECT_API_KEY_P8_BASE64; do
             if [ -z "${!name}" ]; then
               echo "::error::Secret $name is not set."
               missing=1
@@ -40,9 +64,130 @@ jobs:
           fi
           echo "Secrets の存在確認は完了しました（値は表示していません）。"
 
-      - name: Not wired yet
+      - name: Resolve version and build number
         run: |
-          echo "::error::TestFlight 提出ステップは未配線の雛形です。"
-          echo "正式な Bundle ID の登録と App Store Connect のアプリ作成が済んでから、"
-          echo "archive → export → altool / Transporter 提出のステップをここへ追加してください。"
-          exit 1
+          build_number="$BUILD_NUMBER_INPUT"
+          if [ -z "$build_number" ]; then
+            build_number="$GITHUB_RUN_NUMBER"
+          fi
+          case "$build_number" in
+            ''|*[!0-9]*)
+              echo "::error::ビルド番号は数字のみで指定してください: $build_number"
+              exit 1
+              ;;
+          esac
+
+          marketing_version="$MARKETING_VERSION_INPUT"
+          # I1.0.0 形式のプラットフォーム文字 I は表示上のものなので取り除きます。
+          marketing_version="${marketing_version#I}"
+          marketing_version="${marketing_version#i}"
+          if [ -z "$marketing_version" ]; then
+            marketing_version="$(sed -n 's/.*MARKETING_VERSION: *"\([0-9][0-9.]*\)".*/\1/p' project.yml | head -n 1)"
+          fi
+          if ! printf '%s' "$marketing_version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::バージョンは I1.0.0 のような形式で指定してください: $MARKETING_VERSION_INPUT"
+            exit 1
+          fi
+
+          echo "BUILD_NUMBER=$build_number" >> "$GITHUB_ENV"
+          echo "MARKETING_VERSION=$marketing_version" >> "$GITHUB_ENV"
+          echo "提出バージョン: I$marketing_version (build $build_number)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Replace placeholder Bundle ID
+        run: |
+          if ! printf '%s' "$PARADOX_BUNDLE_ID" | grep -Eq '^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$'; then
+            echo "::error::PARADOX_BUNDLE_ID の形式が不正です（値は表示しません）。"
+            exit 1
+          fi
+          # リポジトリ側の仮置きは変えず、この実行の中だけで差し替えます。
+          sed -i '' \
+            -e "s/jp\.paradox\.placeholder\.browser\.tests/$PARADOX_BUNDLE_ID.tests/g" \
+            -e "s/jp\.paradox\.placeholder\.browser/$PARADOX_BUNDLE_ID/g" \
+            -e "s/jp\.paradox\.placeholder/$PARADOX_BUNDLE_ID/g" \
+            project.yml
+          if grep -q 'jp\.paradox\.placeholder' project.yml; then
+            echo "::error::仮置き Bundle ID の差し替えに失敗しました。"
+            exit 1
+          fi
+          echo "Bundle ID を正式なものへ差し替えました（値は表示しません）。"
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Restore App Store Connect API key
+        run: |
+          mkdir -p "$RUNNER_TEMP/appstoreconnect"
+          python3 - <<'PYEOF'
+          import base64, os, pathlib, sys
+          raw = os.environ["APP_STORE_CONNECT_API_KEY_P8_BASE64"]
+          try:
+              data = base64.b64decode("".join(raw.split()), validate=True)
+          except Exception:
+              print("::error::APP_STORE_CONNECT_API_KEY_P8_BASE64 を base64 として復号できませんでした。")
+              sys.exit(1)
+          if b"BEGIN PRIVATE KEY" not in data:
+              print("::error::復号結果が .p8 秘密鍵の形式ではありません。")
+              sys.exit(1)
+          path = pathlib.Path(os.environ["RUNNER_TEMP"]) / "appstoreconnect" / "AuthKey.p8"
+          path.write_bytes(data)
+          path.chmod(0o600)
+          print("API キーを一時ファイルへ復元しました（内容は表示しません）。")
+          PYEOF
+
+      - name: Archive (automatic signing via App Store Connect API)
+        run: |
+          xcodebuild \
+            -project ParadoX.xcodeproj \
+            -scheme ParadoX \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/ParadoX.xcarchive" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CODE_SIGN_STYLE=Automatic \
+            MARKETING_VERSION="$MARKETING_VERSION" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/appstoreconnect/AuthKey.p8" \
+            -authenticationKeyID "$APP_STORE_CONNECT_API_KEY_ID" \
+            -authenticationKeyIssuerID "$APP_STORE_CONNECT_API_ISSUER_ID" \
+            archive
+
+      - name: Create ExportOptions.plist
+        run: |
+          python3 - <<'PYEOF'
+          import os, pathlib, plistlib
+          options = {
+              "method": "app-store-connect",
+              "destination": "upload",
+              "signingStyle": "automatic",
+              "teamID": os.environ["APPLE_TEAM_ID"],
+              "uploadSymbols": True,
+              # ビルド番号はこのワークフローで決めるため、App Store Connect 側で
+              # 勝手に付け替えないようにします。
+              "manageAppVersionAndBuildNumber": False,
+          }
+          path = pathlib.Path(os.environ["RUNNER_TEMP"]) / "ExportOptions.plist"
+          path.write_bytes(plistlib.dumps(options))
+          print("ExportOptions.plist を作成しました。")
+          PYEOF
+
+      - name: Export and upload to TestFlight
+        run: |
+          xcodebuild \
+            -exportArchive \
+            -archivePath "$RUNNER_TEMP/ParadoX.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/appstoreconnect/AuthKey.p8" \
+            -authenticationKeyID "$APP_STORE_CONNECT_API_KEY_ID" \
+            -authenticationKeyIssuerID "$APP_STORE_CONNECT_API_ISSUER_ID"
+          echo "TestFlight へアップロードしました: I$MARKETING_VERSION (build $BUILD_NUMBER)" >> "$GITHUB_STEP_SUMMARY"
+          echo "App Store Connect 側の処理完了後、TestFlight に表示されます。" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove API key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/appstoreconnect/AuthKey.p8"

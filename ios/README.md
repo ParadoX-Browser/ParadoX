@@ -41,6 +41,7 @@ iPhone 版です。Capacitor の薄い皮ではなく、SwiftUI ＋ WKWebView �
 ```
 ios/
 ├── project.yml                  # XcodeGen 定義（.xcodeproj は生成物）
+├── PRIVACY.md                   # プライバシーポリシーの下書き（公開 URL 化は未実施）
 ├── ParadoX/
 │   ├── App/ParadoXApp.swift     # エントリポイント
 │   ├── Models/                  # モード・セクション・タブ・世界線・規約本文
@@ -51,7 +52,7 @@ ios/
 
 （ワークフローはリポジトリ直下の .github/workflows/ にあります）
     ├── ios-build.yml            # macOS ランナーで署名なしシミュレータビルド
-    └── ios-testflight.yml       # TestFlight 提出の雛形（手動実行のみ、未配線）
+    └── ios-testflight.yml       # TestFlight 提出（手動実行のみ）
 ```
 
 ## ビルド方法
@@ -72,8 +73,9 @@ open ParadoX.xcodeproj
 ## Bundle ID について
 
 現在の Bundle ID `jp.paradox.placeholder.browser` は**仮置き**です。
-TestFlight 提出前に、正式に登録したものへ差し替えてください
-（`project.yml` の `PRODUCT_BUNDLE_IDENTIFIER` とテスト用 ID）。
+リポジトリ側の仮置きはそのままにし、TestFlight 提出ワークフローの
+実行時に、GitHub Secrets の `PARADOX_BUNDLE_ID` の値へ差し替えます
+（テスト用 ID は末尾に `.tests` を付けたものになります）。
 チーム ID や API キーなどの秘密情報は、このリポジトリには一切書いていません。
 
 ## TestFlight へ上げるために必要なもの（父親側の手続き）
@@ -91,15 +93,37 @@ TestFlight 提出前に、正式に登録したものへ差し替えてくださ
   - `APP_STORE_CONNECT_API_ISSUER_ID`
   - `APP_STORE_CONNECT_API_KEY_P8_BASE64`（.p8 を base64 化したもの）
 - [ ] TestFlight のテスター登録（内部テスター／外部テスターのグループ作成）
-- [ ] 輸出コンプライアンスや暗号化に関する申告の確認
-  （現時点では `ITSAppUsesNonExemptEncryption` を false にしています。
-  保管庫の暗号処理を実装したら再確認が必要です）
-- [ ] プライバシーポリシーの公開 URL（App Store 提出時に必要です）
+- [ ] プライバシーポリシーの公開 URL（App Store Connect 提出時に必要です。
+  下書きは `ios/PRIVACY.md` にあります。紹介ページや Hub への掲載は未実施です）
 
-Secrets が揃い、Bundle ID が確定したら、`.github/workflows/ios-testflight.yml` の
-雛形に archive → export → 提出のステップを追加してください。
-現段階のワークフローは Secrets の有無を確認したうえで、
-未配線であることを明示して終了します。
+Secrets の登録は、Apple Developer アカウントを持つ側が GitHub の
+設定画面（Settings → Secrets and variables → Actions）から直接行ってください。
+チーム ID、API キー、.p8 ファイルの内容をチャットやコミットに
+貼らないでください。
+
+### 輸出コンプライアンスについて
+
+`project.yml` の Info.plist プロパティで
+`ITSAppUsesNonExemptEncryption` を false にしています。現行アプリの
+暗号利用は標準の HTTPS 通信のみで、独自の暗号処理は未実装のためです。
+パスワード保管庫の暗号処理を実装したら、この申告が妥当か再確認が必要です。
+
+### 提出の実行方法
+
+提出ワークフロー `.github/workflows/ios-testflight.yml` は実装済みで、
+手動実行のみです（push では自動実行しません）。
+
+1. GitHub の Actions タブで「iOS TestFlight (manual only)」を開きます
+2. 「Run workflow」を押し、必要ならバージョン表記（例: `I1.0.0`。
+   空欄なら `project.yml` の値）とビルド番号（空欄なら実行番号で
+   単調増加）を入力します
+3. 実行すると、Secrets の存在確認 → Bundle ID 差し替え →
+   XcodeGen 生成 → API キー復元 → 自動署名で archive →
+   `destination=upload` で export し、TestFlight へアップロードします
+
+Secrets が欠けている場合は、不足している名前をエラーで示して
+早期に終了します。アップロード後、App Store Connect 側の処理が
+完了すると TestFlight に表示されます。
 
 ## 未実装・既知の制限
 
@@ -119,7 +143,8 @@ Secrets が揃い、Bundle ID が確定したら、`.github/workflows/ios-testfl
 
 - 署名なしシミュレータビルドとユニットテストのコンパイルは、
   GitHub Actions の `ios-build.yml` で確認済みです（2026-12-31）。
-  署名付きビルドと TestFlight 提出は未実施です
+  TestFlight 提出ワークフローは実装済みですが未実行で、署名付き
+  archive と実提出は Secrets 登録後でないと確認できません
 - 実機・シミュレータでの表示、タブ切替、画面端スワイプの感触は未確認です
 - セクション別 Cookie 分離が実サイトのログインで成立するかは未確認です
 - ユニットテストは CI でコンパイル確認までとし、実行結果は未確認です
