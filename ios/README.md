@@ -117,9 +117,9 @@ Secrets が揃い、Bundle ID が確定したら、`.github/workflows/ios-testfl
 
 ## 未検証事項
 
-- この開発環境は Linux で Xcode が無いため、**Xcode ビルドは未実施**です。
-  YAML／JSON の構文確認と Swift コードの目視整合までしか行っていません。
-  ビルド確認は GitHub Actions の `ios-build.yml`（または Mac でのビルド）で行います
+- 署名なしシミュレータビルドとユニットテストのコンパイルは、
+  GitHub Actions の `ios-build.yml` で確認済みです（2026-12-31）。
+  署名付きビルドと TestFlight 提出は未実施です
 - 実機・シミュレータでの表示、タブ切替、画面端スワイプの感触は未確認です
 - セクション別 Cookie 分離が実サイトのログインで成立するかは未確認です
 - ユニットテストは CI でコンパイル確認までとし、実行結果は未確認です
