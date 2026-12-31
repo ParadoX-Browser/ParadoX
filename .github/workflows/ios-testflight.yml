@@ -31,7 +31,9 @@ concurrency:
 
 jobs:
   testflight:
-    runs-on: macos-15
+    # App Store Connect への提出には iOS 26 SDK（Xcode 26）以降が必須のため、
+    # Xcode 26 を標準で持つ macos-26 ランナーを使います。
+    runs-on: macos-26
     defaults:
       run:
         working-directory: ios
