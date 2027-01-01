@@ -156,9 +156,15 @@ struct TabsView: View {
                         store.closeTab(tab)
                     }
                 } label: {
+                    // 見た目は小さいまま、44pt の当たり判定を確保します。
                     Image(systemName: "xmark.circle.fill")
+                        .font(.body)
                         .foregroundStyle(.secondary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
+                .padding(.vertical, -12)
+                .padding(.trailing, -12)
                 .buttonStyle(.plain)
                 .accessibilityLabel("タブを閉じる")
             }

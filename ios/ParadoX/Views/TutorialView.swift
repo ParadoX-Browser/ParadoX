@@ -42,8 +42,8 @@ struct TutorialOverlay: View {
         Step(title: "新しいタブを開いてみましょう",
              body: "下部バーの右端「＋」で新しいタブが開きます。タブ数はその左の数字ボタンから一覧できます。",
              symbol: "plus.square.on.square", art: nil, cardAtBottom: false),
-        Step(title: "端スワイプでタブを移ってみましょう",
-             body: "画面の左右の端から内側へスワイプすると、隣のタブへ移れます。端のタブでさらに進むと新しいタブになります。",
+        Step(title: "端スワイプで戻る・進むを試してみましょう",
+             body: "画面の左端から右へスワイプすると戻り、右端から左へスワイプすると進みます。分岐があっても元の流れはツリーに残ります。",
              symbol: "hand.draw", art: nil, cardAtBottom: false),
         Step(title: "モードを切り替えてみましょう",
              body: "左上のボタンでシークレット／通常／一時を切り替えられます。シークレットは背景が少し暗くなり、記録が残りません。一時は期限でタブが消えます。",
@@ -151,7 +151,9 @@ struct TutorialOverlay: View {
         case 3:
             done = store.tabs.count > baselineTabCount
         case 4:
-            done = store.activeTabID != baselineTabID && baselineTabID != nil
+            // 端スワイプの戻る／進むで現在ノードが変われば完了です。
+            done = store.activeTab?.tree.currentID != baselineNodeID
+                && baselineNodeID != nil
         case 5:
             done = store.activeMode != baselineMode
         case 6:

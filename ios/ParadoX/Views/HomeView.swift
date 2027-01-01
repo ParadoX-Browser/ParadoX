@@ -75,6 +75,10 @@ struct HomeView: View {
             showingAddBookmark = true
         } label: {
             ZStack {
+                // プラス記号だけでなくタイル全体が当たり判定になるよう、
+                // 透明な面をタイル全面に敷きます。
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(Color.white.opacity(0.08))
                 RoundedRectangle(cornerRadius: 6)
                     .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
                     .foregroundStyle(.white.opacity(0.7))
@@ -83,6 +87,7 @@ struct HomeView: View {
                     .foregroundStyle(.white.opacity(0.9))
             }
             .aspectRatio(150.0 / 110.0, contentMode: .fit)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("ブックマークを追加")

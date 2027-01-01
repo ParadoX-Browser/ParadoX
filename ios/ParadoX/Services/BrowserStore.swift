@@ -199,13 +199,13 @@ final class BrowserStore: ObservableObject {
     }
 
     func goBack() {
-        guard let tab = activeTab else { return }
+        guard let tab = activeTab, tab.tree.canGoBack else { return }
         mutateTab(tab.id) { _ = $0.tree.goBack() }
         loadCurrentNode(of: tab.id)
     }
 
     func goForward() {
-        guard let tab = activeTab else { return }
+        guard let tab = activeTab, tab.tree.canGoForward else { return }
         mutateTab(tab.id) { _ = $0.tree.goForward() }
         loadCurrentNode(of: tab.id)
     }
@@ -342,19 +342,6 @@ final class BrowserStore: ObservableObject {
             }
         }
         save()
-    }
-
-    /// 画面端スワイプでのタブ移動です。端のタブでさらに外へ進むと新規タブになります。
-    func swipeToAdjacentTab(direction: Int) {
-        guard let tab = activeTab else { return }
-        let siblings = tabs(in: tab.mode, sectionID: tab.sectionID)
-        guard let index = siblings.firstIndex(where: { $0.id == tab.id }) else { return }
-        let nextIndex = index + direction
-        if siblings.indices.contains(nextIndex) {
-            selectTab(siblings[nextIndex])
-        } else {
-            newTab(mode: tab.mode, sectionID: tab.sectionID)
-        }
     }
 
     /// 一時タブの保持日数を変更します（0 は当日限り、上限 30 日）。

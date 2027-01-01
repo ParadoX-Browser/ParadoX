@@ -277,18 +277,21 @@ struct BrowserView: View {
         return store.loadingTabIDs.contains(tab.id)
     }
 
-    // MARK: - 画面端スワイプでタブ移動
+    // MARK: - 画面端スワイプで戻る／進む
 
     private var edgeSwipeStrips: some View {
         HStack {
-            edgeStrip(direction: -1)
+            edgeStrip(isLeft: true)
             Spacer()
-            edgeStrip(direction: 1)
+            edgeStrip(isLeft: false)
         }
         .padding(.vertical, 90)
     }
 
-    private func edgeStrip(direction: Int) -> some View {
+    /// 左端から右スワイプで戻り、右端から左スワイプで進みます
+    /// （世界線ツリーの戻る／進む）。端の細い帯でのみ判定するので、
+    /// ページ自体の横スクロールやリンク操作とは喧嘩しません。
+    private func edgeStrip(isLeft: Bool) -> some View {
         Color.clear
             .frame(width: 14)
             .frame(maxHeight: .infinity)
@@ -296,10 +299,10 @@ struct BrowserView: View {
             .gesture(
                 DragGesture(minimumDistance: 24)
                     .onEnded { value in
-                        if direction < 0, value.translation.width > 40 {
-                            store.swipeToAdjacentTab(direction: -1)
-                        } else if direction > 0, value.translation.width < -40 {
-                            store.swipeToAdjacentTab(direction: 1)
+                        if isLeft, value.translation.width > 40 {
+                            store.goBack()
+                        } else if !isLeft, value.translation.width < -40 {
+                            store.goForward()
                         }
                     })
     }
