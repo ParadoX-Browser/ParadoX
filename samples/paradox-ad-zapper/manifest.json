@@ -1,0 +1,1 @@
+{"action":{"default_popup":"popup.html","default_title":"広告消し"},"content_scripts":[{"js":["lib.js","content.js"],"matches":["<all_urls>"],"run_at":"document_start"}],"description":"クリックした要素を非表示にし、サイトごとに覚えます。通信の遮断はしません。","host_permissions":["<all_urls>"],"manifest_version":3,"name":"広告消し","permissions":["storage"],"version":"1.0.0"}

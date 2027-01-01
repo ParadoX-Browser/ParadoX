@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <title>広告消し</title>
+    <style>
+      body { font-family: sans-serif; margin: 12px; min-width: 260px; font-size: 13px; }
+      button { display: block; width: 100%; padding: 7px 10px; margin: 6px 0; border-radius: 6px; cursor: pointer; }
+      #host { color: #555; font-size: 12px; }
+      #note { color: #555; font-size: 12px; line-height: 1.5; }
+    </style>
+  </head>
+  <body>
+    <p><strong>広告消し</strong></p>
+    <p id="host">対象サイト: …</p>
+    <button id="pick" type="button">消したい要素を選ぶ</button>
+    <button id="undo" type="button">最後に消したものを戻す</button>
+    <button id="clear" type="button">このサイトの消去ルールを全部消す</button>
+    <p id="note">「消したい要素を選ぶ」を押してから、ページ上の要素をクリックすると非表示になり、次回からも自動で消えます。Escでキャンセルできます。通信の遮断はせず、見た目を消すだけです。</p>
+    <script src="lib.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>
