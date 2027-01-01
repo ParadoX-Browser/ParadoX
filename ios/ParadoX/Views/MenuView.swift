@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// ≡ メニューです。並びは Android 版の考え方に寄せ、
 /// 未実装の項目は「準備中」と明示して無効化します。
@@ -8,6 +9,7 @@ struct MenuView: View {
     @State private var showingSections = false
     @State private var showingHistory = false
     @State private var showingTerms = false
+    @State private var showingHelp = false
 
     var body: some View {
         NavigationStack {
@@ -72,7 +74,15 @@ struct MenuView: View {
                     } label: {
                         Label("利用規約・プライバシーポリシー", systemImage: "doc.text")
                     }
-                    LabeledContent("バージョン", value: BrowserStore.displayVersion)
+                    LabeledContent("バージョン", value: versionLabel)
+                }
+
+                Section {
+                    Button {
+                        showingHelp = true
+                    } label: {
+                        Label("ヘルプ・問い合わせ", systemImage: "questionmark.circle")
+                    }
                 }
             }
             .navigationTitle("メニュー")
@@ -91,7 +101,18 @@ struct MenuView: View {
             .sheet(isPresented: $showingTerms) {
                 TermsView()
             }
+            .sheet(isPresented: $showingHelp) {
+                HelpContactView()
+            }
         }
+    }
+
+    private var versionLabel: String {
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+        if let build, !build.isEmpty {
+            return "\(BrowserStore.displayVersion) (\(build))"
+        }
+        return BrowserStore.displayVersion
     }
 
     private var bookmarkMenuTitle: String {
@@ -172,5 +193,107 @@ struct TermsView: View {
                 }
             }
         }
+    }
+}
+
+/// ヘルプ・問い合わせです。PC 版と同じくメニューの一番下に置き、
+/// 既定メーラーで paradoxbrowser@gmail.com 宛ての下書きを開きます。
+/// メーラーを開けない場合は、宛先をコピーできる形で表示します。
+struct HelpContactView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var mailOpenFailed = false
+    @State private var copied = false
+
+    private static let contactAddress = "paradoxbrowser@gmail.com"
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Text("不具合のご報告やご意見は、メールでお寄せください。件名と本文のひな形を用意しますので、内容をご記入のうえ送信してください。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Button {
+                        openMailer()
+                    } label: {
+                        Label("メールで問い合わせる", systemImage: "envelope")
+                    }
+                }
+
+                Section("宛先") {
+                    LabeledContent("メールアドレス", value: Self.contactAddress)
+                    Button {
+                        UIPasteboard.general.string = Self.contactAddress
+                        copied = true
+                    } label: {
+                        Label(copied ? "コピーしました" : "アドレスをコピー",
+                              systemImage: copied ? "checkmark" : "doc.on.doc")
+                    }
+                    if mailOpenFailed {
+                        Text("メールアプリを開けませんでした。お手数ですが、上記のアドレス宛てに直接お送りください。")
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                    }
+                }
+
+                Section {
+                    LabeledContent("バージョン", value: versionLabel)
+                }
+            }
+            .navigationTitle("ヘルプ・問い合わせ")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("閉じる") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private var versionLabel: String {
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+        if let build, !build.isEmpty {
+            return "\(BrowserStore.displayVersion) (\(build))"
+        }
+        return BrowserStore.displayVersion
+    }
+
+    private func openMailer() {
+        var components = URLComponents()
+        components.scheme = "mailto"
+        components.path = Self.contactAddress
+        components.queryItems = [
+            URLQueryItem(name: "subject",
+                         value: "ParadoX iOS版への問い合わせ（\(versionLabel)）"),
+            URLQueryItem(name: "body", value: bodyTemplate),
+        ]
+        guard let url = components.url else {
+            mailOpenFailed = true
+            return
+        }
+        UIApplication.shared.open(url, options: [:]) { success in
+            DispatchQueue.main.async {
+                mailOpenFailed = !success
+            }
+        }
+    }
+
+    /// 本文のひな形です。個人情報は含めず、端末の種類と
+    /// iOS バージョンだけを自動で記入します。
+    private var bodyTemplate: String {
+        let device = UIDevice.current
+        return """
+        【不具合の内容・ご意見】
+
+
+        【再現手順】
+
+
+        【端末・iOSバージョン】
+        \(device.model) / \(device.systemName) \(device.systemVersion)
+
+        【ParadoXバージョン】
+        \(versionLabel)
+        """
     }
 }
