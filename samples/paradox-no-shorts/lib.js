@@ -1,5 +1,5 @@
 'use strict';
-/* ショート動画非表示の純ロジック。Nodeテストと
+/* NoShortsの純ロジック。Nodeテストと
    content script（ページ文脈・分離ワールド両方）で共用します。
    Android版はcontent scriptをファイルごとに包んで実行するため、
    受け渡しはglobalThis経由にしています。 */

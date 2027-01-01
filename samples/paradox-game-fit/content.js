@@ -1,5 +1,5 @@
 'use strict';
-/* ブラウザゲー画面フィット: 最大のcanvas／ゲーム用iframeを
+/* 艦ふぃっと: 最大のcanvas／ゲーム用iframeを
    検出し、縦横比を保ってウィンドウいっぱいに中央表示します。
    艦これ（DMM、1200×720のcanvasがiframe内）では、PC版は
    iframe内のcanvas、Android版はトップ側のiframe自体を

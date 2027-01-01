@@ -1,5 +1,5 @@
 'use strict';
-/* 広告消し: 要素ピッカー＋サイトごとの非表示ルール。
+/* GoodbyeAD: 要素ピッカー＋サイトごとの非表示ルール。
    PC版はchrome.storage.localに {rules, lastActiveHost,
    pickerStartAt} を置き、popupとstorage.onChangedで連絡します
    （chrome.tabs.sendMessageは使いません）。
@@ -151,7 +151,7 @@
       });
       buttonBox.appendChild(b);
     };
-    mk('広告消し', startPicker);
+    mk('GoodbyeAD', startPicker);
     if (localSelectors.length) {
       mk('戻す', () => {
         localSelectors.pop();

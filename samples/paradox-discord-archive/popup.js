@@ -1,5 +1,5 @@
 'use strict';
-/* ParadoX 書庫→Discord sample.
+/* Discorder sample.
    Nothing is sent automatically: each library item is shown as
    a preview (title, editable keywords, memo, URL) and only the
    送る button posts it to the Discord webhook. Items saved

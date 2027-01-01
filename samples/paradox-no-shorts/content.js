@@ -1,5 +1,5 @@
 'use strict';
-/* ショート動画非表示: CSS注入＋チップの補助除去。
+/* NoShorts: CSS注入＋チップの補助除去。
    PC版は分離ワールドでchrome.storageが使えます。Android版は
    ページ文脈で実行されchrome.storageが渡らないため、
    localStorageとページ内ボタンでON/OFFします。 */

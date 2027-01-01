@@ -1,5 +1,5 @@
 'use strict';
-/* YouTubeバックグラウンド再生の純ロジック。
+/* Darling Watchingの純ロジック。
    ページ側の可視性判定（document.hidden / visibilityState /
    hasFocus）を上書きし、visibilitychangeの伝播を止めます。
    Nodeテストでは偽のdocument/windowを渡して検証します。 */

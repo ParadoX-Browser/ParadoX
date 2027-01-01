@@ -1,4 +1,4 @@
-# YouTubeバックグラウンド再生
+# Darling Watching
 
 タブを離れてもYouTubeの再生が止まりにくくなる拡張機能です。
 

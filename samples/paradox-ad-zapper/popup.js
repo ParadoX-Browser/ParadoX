@@ -40,7 +40,7 @@
 
   if (typeof chrome === 'undefined' || !chrome.tabs) {
     note.textContent +=
-      ' Android版では、ページ右下の「広告消し」ボタンから操作してください（戻す・全消しも同じ場所にあります）。';
+      ' Android版では、ページ右下の「GoodbyeAD」ボタンから操作してください（戻す・全消しも同じ場所にあります）。';
   }
   render();
 })();
