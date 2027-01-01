@@ -4,6 +4,8 @@ import UIKit
 /// アドレス／検索欄です。ダブルタップで全選択できるよう
 /// UITextField を直接ラップします（SwiftUI の TextField では
 /// ダブルタップ時の単語選択を全選択に差し替えられません）。
+/// 非編集中はページタイトルだけが渡ってくるので1行で切り捨て表示し、
+/// 編集に入った瞬間にURLへ差し替えて全選択します。
 struct AddressTextField: UIViewRepresentable {
     @Binding var text: String
     @Binding var isFocused: Bool
@@ -20,6 +22,12 @@ struct AddressTextField: UIViewRepresentable {
         field.autocapitalizationType = .none
         field.spellCheckingType = .no
         field.font = .systemFont(ofSize: 16)
+        // タイトル表示が長くても1行で末尾を切り捨てます。
+        field.defaultTextAttributes[.paragraphStyle] = {
+            let style = NSMutableParagraphStyle()
+            style.lineBreakMode = .byTruncatingTail
+            return style
+        }()
         field.textColor = .black
         field.tintColor = .systemBlue
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -44,10 +52,23 @@ struct AddressTextField: UIViewRepresentable {
         if field.text != text {
             field.text = text
         }
-        if isFocused, !field.isFirstResponder {
-            field.becomeFirstResponder()
-        } else if !isFocused, field.isFirstResponder {
-            field.resignFirstResponder()
+        if isFocused, !context.coordinator.wasFocused {
+            // 編集に入った瞬間です。タイトル表示からURLへ差し替わった
+            // 文字列を全選択して、そのまま打ち直せるようにします。
+            context.coordinator.wasFocused = true
+            if !field.isFirstResponder {
+                field.becomeFirstResponder()
+            }
+            DispatchQueue.main.async {
+                if field.isFirstResponder {
+                    field.selectAll(nil)
+                }
+            }
+        } else if !isFocused {
+            context.coordinator.wasFocused = false
+            if field.isFirstResponder {
+                field.resignFirstResponder()
+            }
         }
     }
 
@@ -57,6 +78,8 @@ struct AddressTextField: UIViewRepresentable {
 
     final class Coordinator: NSObject, UITextFieldDelegate, UIGestureRecognizerDelegate {
         var parent: AddressTextField
+        /// 前回の更新時点で編集中だったかどうか（編集開始の検知用）。
+        var wasFocused = false
 
         init(parent: AddressTextField) {
             self.parent = parent

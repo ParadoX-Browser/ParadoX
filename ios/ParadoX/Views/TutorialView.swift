@@ -31,7 +31,7 @@ struct TutorialOverlay: View {
 
     private let steps: [Step] = [
         Step(title: "検索欄から開いてみましょう",
-             body: "下の検索欄に言葉やアドレスを入力して開いてください。ダブルタップすると全選択できます。右端のボタンで再読み込みもできます。",
+             body: "下の検索欄に言葉やアドレスを入力して開いてください。ページ表示中はタイトルだけが出て、タップするとアドレスを編集できます。ダブルタップで全選択、右端のボタンで再読み込みもできます。",
              symbol: "magnifyingglass", art: "LineArtWelcome", cardAtBottom: false),
         Step(title: "世界線ツリーを開いてみましょう",
              body: "下部バーの中央「・」を押してください。戻って別のページへ進んでも、元の分岐はツリーに残ります。",
@@ -40,7 +40,7 @@ struct TutorialOverlay: View {
              body: "「←」で戻り、「→」で進めます。進む先は最後に開いた分岐です。分岐が増えたらツリーから行き来できます。",
              symbol: "arrow.left.arrow.right", art: nil, cardAtBottom: false),
         Step(title: "新しいタブを開いてみましょう",
-             body: "下部バーの右端「＋」で新しいタブが開きます。タブ数はその左の数字ボタンから一覧できます。",
+             body: "下部バーの右端「＋」で新しいタブが開きます。タブ数はその左の数字ボタンから一覧でき、長押しすると新しいタブやタブを閉じるメニューも出ます。",
              symbol: "plus.square.on.square", art: nil, cardAtBottom: false),
         Step(title: "端スワイプで戻る・進むを試してみましょう",
              body: "画面の左端から右へスワイプすると戻り、右端から左へスワイプすると進みます。分岐があっても元の流れはツリーに残ります。",

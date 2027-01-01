@@ -56,6 +56,11 @@ struct BrowserView: View {
         .onChange(of: store.activeTab?.currentURLString) { _, _ in
             if !addressFocused { syncAddressText() }
         }
+        .onChange(of: addressFocused) { _, focused in
+            // 編集を終えたら、打ちかけの文字列は捨てて現在のURLに戻します
+            // （表示はタイトルのみに戻ります）。
+            if !focused { syncAddressText() }
+        }
         .onAppear {
             syncAddressText()
             // 初期設定の直後（未完了の場合）にチュートリアルを出します。
@@ -227,6 +232,22 @@ struct BrowserView: View {
                             .stroke(.white.opacity(0.8), lineWidth: 1.5))
             }
             .accessibilityLabel("タブ一覧")
+            // 長押しで新しいタブ／現在のタブを閉じるメニューを出します。
+            // タップは従来通りタブ一覧を開きます。
+            .contextMenu {
+                Button {
+                    store.newTab()
+                } label: {
+                    Label("新しいタブ", systemImage: "plus")
+                }
+                Button(role: .destructive) {
+                    if let tab = store.activeTab {
+                        store.closeTab(tab)
+                    }
+                } label: {
+                    Label("タブを閉じる", systemImage: "xmark")
+                }
+            }
 
             Button {
                 store.newTab()
@@ -242,12 +263,14 @@ struct BrowserView: View {
         .background(.black.opacity(0.22))
     }
 
-    /// アドレス／検索欄です。右端に再読み込み（読み込み中は停止）ボタンを
-    /// 置き、ダブルタップで全選択できます。
+    /// アドレス／検索欄です。ページ表示中はタイトルだけを表示し、
+    /// タップして編集に入るとURL（または検索語）を編集できます。
+    /// 右端に再読み込み（読み込み中は停止）ボタンを置き、
+    /// ダブルタップで全選択できます。
     private var addressField: some View {
         HStack(spacing: 2) {
             AddressTextField(
-                text: $addressText,
+                text: addressDisplayBinding,
                 isFocused: $addressFocused,
                 placeholder: "検索またはアドレスを入力",
                 onSubmit: {
@@ -305,6 +328,23 @@ struct BrowserView: View {
                             store.goForward()
                         }
                     })
+    }
+
+    /// 編集中はURL（addressText）、非編集中はページタイトルだけを
+    /// アドレス欄に表示するためのバインディングです。
+    private var addressDisplayBinding: Binding<String> {
+        Binding(
+            get: { addressFocused ? addressText : addressDisplayTitle },
+            set: { addressText = $0 })
+    }
+
+    /// 非編集時に表示するタイトルです。タイトルが空ならホスト名、
+    /// それも空ならURLを表示します。ホームでは空にして
+    /// 検索プレースホルダーを出します。
+    private var addressDisplayTitle: String {
+        guard let tab = store.activeTab, !tab.isHome else { return "" }
+        if !tab.title.isEmpty { return tab.title }
+        return tab.currentURLString ?? ""
     }
 
     private func syncAddressText() {
