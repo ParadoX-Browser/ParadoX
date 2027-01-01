@@ -1,1 +1,1 @@
-{"action":{"default_popup":"popup.html","default_title":"ParadoX Tree Sample"},"description":"ParadoX APIサンプル：ツリー表示と移動","manifest_version":3,"name":"ParadoX Tree Sample","permissions":["paradoxRead","paradoxWrite"],"version":"1.0.0"}
+{"action":{"default_popup":"popup.html","default_title":"ParadoX Tree Sample（開発者向け）"},"description":"window.paradox APIの開発者向けデモです。ツリー表示と移動の実装例であり、一般向けの機能ではありません。","manifest_version":3,"name":"ParadoX Tree Sample（開発者向け）","permissions":["paradoxRead","paradoxWrite"],"version":"1.0.1"}
