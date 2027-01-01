@@ -1,11 +1,14 @@
 import SwiftUI
 
-/// カード型タブ一覧です。モード切替とタブ検索をここに置きます。
+/// カード型タブ一覧です。現在のモード内の全セクションを縦断して、
+/// セクションごとにグループ化して表示します。最初は今開いている
+/// セクションだけを展開し、他は畳みます。見出しタップで開閉できます。
 struct TabsView: View {
     @EnvironmentObject private var store: BrowserStore
     @Environment(\.dismiss) private var dismiss
     @State private var mode: BrowserMode = .normal
     @State private var searchText = ""
+    @State private var expandedSectionIDs: Set<UUID> = []
 
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 12)]
 
@@ -21,13 +24,13 @@ struct TabsView: View {
                 .padding(.horizontal)
 
                 ScrollView {
-                    LazyVGrid(columns: columns, spacing: 12) {
-                        ForEach(filteredTabs) { tab in
-                            tabCard(tab)
+                    VStack(alignment: .leading, spacing: 16) {
+                        ForEach(visibleSections) { section in
+                            sectionGroup(section)
                         }
-                        newTabCard
                     }
                     .padding(.horizontal)
+                    .padding(.bottom, 16)
                 }
             }
             .navigationTitle("タブ")
@@ -38,17 +41,96 @@ struct TabsView: View {
                     Button("閉じる") { dismiss() }
                 }
             }
-            .onAppear { mode = store.activeMode }
+            .onAppear {
+                mode = store.activeMode
+                // 最初は今開いているセクションだけを全部表示します。
+                expandedSectionIDs = [store.activeSection(for: mode).id]
+            }
+            .onChange(of: mode) { _, newMode in
+                expandedSectionIDs = [store.activeSection(for: newMode).id]
+            }
         }
     }
 
-    private var filteredTabs: [BrowserTab] {
-        let base = store.tabs(in: mode)
+
+    private var isSearching: Bool {
+        !searchText.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    /// 表示するセクションです。検索中は該当タブのあるセクションだけを
+    /// 全部展開して見せ、通常時は全セクションを見出し付きで並べます。
+    private var visibleSections: [BrowserSection] {
+        let sections = store.sections(in: mode)
+            .sorted { ($0.isMain ? 0 : 1) < ($1.isMain ? 0 : 1) }
+        guard isSearching else { return sections }
+        return sections.filter { !tabs(in: $0).isEmpty }
+    }
+
+    private func tabs(in section: BrowserSection) -> [BrowserTab] {
+        let base = store.tabs(in: mode, sectionID: section.id)
         let query = searchText.trimmingCharacters(in: .whitespaces).lowercased()
         guard !query.isEmpty else { return base }
         return base.filter { tab in
             tab.title.lowercased().contains(query)
                 || (tab.currentURLString ?? "").lowercased().contains(query)
+        }
+    }
+
+    private func isExpanded(_ section: BrowserSection) -> Bool {
+        // 検索中は折りたたみで該当タブが隠れないよう全部展開します。
+        isSearching || expandedSectionIDs.contains(section.id)
+    }
+
+    private func sectionGroup(_ section: BrowserSection) -> some View {
+        let sectionTabs = tabs(in: section)
+        let expanded = isExpanded(section)
+        let isActiveSection = mode == store.activeMode
+            && section.id == store.activeSection(for: mode).id
+        return VStack(alignment: .leading, spacing: 10) {
+            Button {
+                if expandedSectionIDs.contains(section.id) {
+                    expandedSectionIDs.remove(section.id)
+                } else {
+                    expandedSectionIDs.insert(section.id)
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                        .font(.caption.bold())
+                    Image(systemName: "square.grid.2x2")
+                        .font(.caption)
+                    Text(section.name)
+                        .font(.subheadline.bold())
+                        .lineLimit(1)
+                    if isActiveSection {
+                        Text("今開いている")
+                            .font(.caption2.bold())
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(store.colorTheme.accent.opacity(0.25),
+                                        in: Capsule())
+                    }
+                    Spacer()
+                    Text("\(sectionTabs.count) タブ")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(
+                "\(section.name)セクションを\(expanded ? "隠す" : "表示する")")
+
+            if expanded {
+                LazyVGrid(columns: columns, spacing: 12) {
+                    ForEach(sectionTabs) { tab in
+                        tabCard(tab)
+                    }
+                    if !isSearching {
+                        newTabCard(section: section)
+                    }
+                }
+            }
         }
     }
 
@@ -102,9 +184,9 @@ struct TabsView: View {
         }
     }
 
-    private var newTabCard: some View {
+    private func newTabCard(section: BrowserSection) -> some View {
         Button {
-            store.newTab(mode: mode)
+            store.newTab(mode: mode, sectionID: section.id)
             dismiss()
         } label: {
             VStack(spacing: 8) {
