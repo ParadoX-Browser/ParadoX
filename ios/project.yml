@@ -26,6 +26,11 @@ targets:
       properties:
         CFBundleDisplayName: ParadoX
         CFBundleName: ParadoX
+        # ビルド番号・バージョンはビルド設定から展開します。
+        # ここに書かないと XcodeGen 生成の Info.plist が固定値になり、
+        # TestFlight のビルド番号が上がらなくなります。
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
