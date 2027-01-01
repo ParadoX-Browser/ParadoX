@@ -4,20 +4,65 @@ import WebKit
 
 /// タブごとの WKWebView の遷移通知を受けて、世界線への記録へつなぎます。
 ///
-/// 制限: SPA の pushState など、読み込み完了を伴わない URL 変更は
-/// この縦切りでは記録しません。今後の課題として README に残しています。
+/// 記録の入口は複数あります（BrowserStore.recordNavigationIfNeeded で集約）:
+/// - didCommit: 読み込みが終わらないページでも記録されます。
+/// - didFinish: 最終 URL とタイトルを確定します。
+/// - URL の KVO: SPA の pushState やハッシュ変更など、読み込みを伴わない
+///   遷移を拾います。読み込み中の URL 変化（リダイレクト連鎖）は
+///   ここでは拾わず、didCommit / didFinish の到達先だけを記録します。
+/// - 読み込み失敗: 行き先 URL をタブに残します。
 final class WebViewDelegate: NSObject, WKNavigationDelegate, WKUIDelegate {
     private weak var store: BrowserStore?
     private let tabID: UUID
+    private var observations: [NSKeyValueObservation] = []
 
     init(store: BrowserStore, tabID: UUID) {
         self.store = store
         self.tabID = tabID
     }
 
+    deinit {
+        observations.forEach { $0.invalidate() }
+    }
+
+    /// SPA の pushState 等を拾うため URL とタイトルを監視します。
+    func observe(_ webView: WKWebView) {
+        let urlObservation = webView.observe(\.url, options: [.new]) {
+            [weak self, weak webView] _, change in
+            guard let self, let webView,
+                  let url = change.newValue ?? nil else { return }
+            // 読み込み中の URL 変化はリダイレクト途中なので記録しません。
+            guard !webView.isLoading else { return }
+            let urlString = url.absoluteString
+            let title = webView.title ?? ""
+            Task { @MainActor [weak store = self.store, tabID = self.tabID] in
+                store?.recordNavigationIfNeeded(
+                    tabID: tabID, urlString: urlString, title: title)
+            }
+        }
+        let titleObservation = webView.observe(\.title, options: [.new]) {
+            [weak self] _, change in
+            guard let self, let title = change.newValue ?? nil,
+                  !title.isEmpty else { return }
+            Task { @MainActor [weak store = self.store, tabID = self.tabID] in
+                store?.handleTitleChanged(tabID: tabID, title: title)
+            }
+        }
+        observations = [urlObservation, titleObservation]
+    }
+
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         Task { @MainActor [weak store, tabID = self.tabID] in
             store?.handleNavigationStarted(tabID: tabID)
+        }
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        guard let urlString = webView.url?.absoluteString else { return }
+        let title = webView.title ?? ""
+        Task { @MainActor [weak store, tabID = self.tabID] in
+            store?.recordNavigationIfNeeded(
+                tabID: tabID, urlString: urlString, title: title)
         }
     }
 
@@ -30,16 +75,25 @@ final class WebViewDelegate: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        Task { @MainActor [weak store, tabID = self.tabID] in
-            store?.handleNavigationFailed(tabID: tabID)
-        }
+        reportFailure(webView: webView, error: error)
     }
 
     func webView(_ webView: WKWebView,
                  didFailProvisionalNavigation navigation: WKNavigation!,
                  withError error: Error) {
+        reportFailure(webView: webView, error: error)
+    }
+
+    private func reportFailure(webView: WKWebView, error: Error) {
+        let nsError = error as NSError
+        // 失敗した行き先は userInfo の URL を優先します（webView.url は
+        // 前のページのままのことがあります）。
+        let urlString = (nsError.userInfo[NSURLErrorFailingURLStringErrorKey] as? String)
+            ?? webView.url?.absoluteString
+        let code = nsError.code
         Task { @MainActor [weak store, tabID = self.tabID] in
-            store?.handleNavigationFailed(tabID: tabID)
+            store?.handleNavigationFailed(
+                tabID: tabID, urlString: urlString, errorCode: code)
         }
     }
 
@@ -61,6 +115,13 @@ final class WebViewDelegate: NSObject, WKNavigationDelegate, WKUIDelegate {
                 }
                 decisionHandler(.cancel)
             } else {
+                if navigationAction.targetFrame?.isMainFrame == true,
+                   [.linkActivated, .formSubmitted, .formResubmitted]
+                       .contains(navigationAction.navigationType) {
+                    Task { @MainActor [weak store, tabID = self.tabID] in
+                        store?.handleUserInitiatedNavigation(tabID: tabID)
+                    }
+                }
                 decisionHandler(.allow)
             }
             return

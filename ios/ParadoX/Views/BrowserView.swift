@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// ブラウザ本体の画面です。下部固定バー（← ・ → ＋アドレス欄＋タブ数＋≡）を
-/// Android 版の仕様に合わせて置きます。
+/// ブラウザ本体の画面です。上部にモード（1ボタン）・セクション・メニュー、
+/// 下部固定バーに ← ・ → ＋アドレス欄（右端に再読み込み）＋タブ数＋＋ を置きます。
 struct BrowserView: View {
     @EnvironmentObject private var store: BrowserStore
     @State private var addressText = ""
-    @FocusState private var addressFocused: Bool
+    @State private var addressFocused = false
     @State private var showingTree = false
     @State private var showingTabs = false
     @State private var showingMenu = false
@@ -13,8 +13,8 @@ struct BrowserView: View {
 
     var body: some View {
         ZStack {
-            store.colorTheme.backgroundGradient
-                .ignoresSafeArea()
+            AuroraBackground(theme: store.colorTheme,
+                             dimmed: store.activeMode == .secret)
 
             VStack(spacing: 0) {
                 topBar
@@ -45,24 +45,7 @@ struct BrowserView: View {
     private var topBar: some View {
         VStack(spacing: 6) {
             HStack(spacing: 8) {
-                ForEach(BrowserMode.allCases) { mode in
-                    Button {
-                        store.switchMode(mode)
-                    } label: {
-                        Label(mode.title, systemImage: mode.symbolName)
-                            .font(.caption.weight(store.activeMode == mode ? .bold : .regular))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(
-                                store.activeMode == mode
-                                    ? Color.white.opacity(0.35)
-                                    : Color.white.opacity(0.15),
-                                in: Capsule())
-                            .foregroundStyle(.white)
-                    }
-                    .buttonStyle(.plain)
-                }
-                Spacer()
+                modeMenu
                 Button {
                     showingSections = true
                 } label: {
@@ -75,6 +58,17 @@ struct BrowserView: View {
                         .foregroundStyle(.white)
                 }
                 .buttonStyle(.plain)
+                Spacer()
+                Button {
+                    showingMenu = true
+                } label: {
+                    Image(systemName: "line.3.horizontal")
+                        .frame(width: 34, height: 30)
+                        .background(Color.white.opacity(0.15), in: Capsule())
+                        .foregroundStyle(.white)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("メニュー")
             }
 
             if let tab = store.activeTab, tab.mode == .temporary {
@@ -95,6 +89,37 @@ struct BrowserView: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
+    }
+
+    /// モード切替は1つのボタンに格納し、タップで選択肢を出します。
+    /// 現在のモードはボタン表示そのもので分かります。
+    private var modeMenu: some View {
+        Menu {
+            ForEach(BrowserMode.allCases) { mode in
+                Button {
+                    store.switchMode(mode)
+                } label: {
+                    if store.activeMode == mode {
+                        Label(mode.title, systemImage: "checkmark")
+                    } else {
+                        Label(mode.title, systemImage: mode.symbolName)
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: store.activeMode.symbolName)
+                Text(store.activeMode.title)
+                Image(systemName: "chevron.down")
+                    .font(.caption2)
+            }
+            .font(.caption.weight(.bold))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(Color.white.opacity(0.35), in: Capsule())
+            .foregroundStyle(.white)
+        }
+        .accessibilityLabel("モード切替（現在: \(store.activeMode.title)）")
     }
 
     private func retentionLabel(_ tab: BrowserTab) -> String {
@@ -158,21 +183,7 @@ struct BrowserView: View {
             }
             .disabled(!(store.activeTab?.tree.canGoForward ?? false))
 
-            TextField("検索またはアドレスを入力", text: $addressText)
-                .focused($addressFocused)
-                .textFieldStyle(.plain)
-                .keyboardType(.webSearch)
-                .autocorrectionDisabled()
-                .textInputAutocapitalization(.never)
-                .submitLabel(.go)
-                .onSubmit {
-                    store.navigateActiveTab(toInput: addressText)
-                    addressFocused = false
-                }
-                .padding(.horizontal, 12)
-                .frame(height: 38)
-                .background(Color.white.opacity(0.92), in: Capsule())
-                .foregroundStyle(.black)
+            addressField
 
             Button {
                 showingTabs = true
@@ -187,17 +198,52 @@ struct BrowserView: View {
             .accessibilityLabel("タブ一覧")
 
             Button {
-                showingMenu = true
+                store.newTab()
             } label: {
-                Image(systemName: "line.3.horizontal")
+                Image(systemName: "plus")
                     .frame(width: 34, height: 38)
             }
-            .accessibilityLabel("メニュー")
+            .accessibilityLabel("新しいタブ")
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 8)
         .padding(.vertical, 8)
         .background(.black.opacity(0.22))
+    }
+
+    /// アドレス／検索欄です。右端に再読み込み（読み込み中は停止）ボタンを
+    /// 置き、ダブルタップで全選択できます。
+    private var addressField: some View {
+        HStack(spacing: 2) {
+            AddressTextField(
+                text: $addressText,
+                isFocused: $addressFocused,
+                placeholder: "検索またはアドレスを入力",
+                onSubmit: {
+                    store.navigateActiveTab(toInput: addressText)
+                    addressFocused = false
+                })
+            Button {
+                store.reloadOrStopActiveTab()
+            } label: {
+                Image(systemName: isLoadingActiveTab ? "xmark" : "arrow.clockwise")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.black.opacity(0.65))
+                    .frame(width: 32, height: 38)
+            }
+            .buttonStyle(.plain)
+            .disabled(!isLoadingActiveTab && store.activeTab?.currentURLString == nil)
+            .accessibilityLabel(isLoadingActiveTab ? "読み込みを停止" : "再読み込み")
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 2)
+        .frame(height: 38)
+        .background(Color.white.opacity(0.92), in: Capsule())
+    }
+
+    private var isLoadingActiveTab: Bool {
+        guard let tab = store.activeTab else { return false }
+        return store.loadingTabIDs.contains(tab.id)
     }
 
     // MARK: - 画面端スワイプでタブ移動

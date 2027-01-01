@@ -14,10 +14,21 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 20) {
-                Text("ParadoX")
-                    .font(.system(size: 44, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-                    .padding(.top, 32)
+                VStack(spacing: 6) {
+                    Image("Logo")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 104, height: 104)
+                        .shadow(color: .black.opacity(0.35), radius: 14, y: 8)
+                    Text("ParadoX")
+                        .font(.system(size: 44, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.3), radius: 6, y: 3)
+                    Text("さっきのページ、消えません。")
+                        .font(.subheadline)
+                        .foregroundStyle(.white.opacity(0.85))
+                }
+                .padding(.top, 24)
 
                 LazyVGrid(columns: columns, spacing: 10) {
                     addTile

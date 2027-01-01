@@ -31,8 +31,12 @@ final class BrowserStore: ObservableObject {
 
     private var webViews: [UUID: WKWebView] = [:]
     private var delegates: [UUID: WebViewDelegate] = [:]
-    /// ツリー移動（戻る／進む／ジャンプ）で読み込む分は新規記録しません。
-    private var suppressRecordingTabIDs: Set<UUID> = []
+    /// ツリー移動（戻る／進む／ジャンプ）・復元・再読み込みで読み込む分は
+    /// 新規ノードとして記録せず、到達 URL がこの期待値と食い違う場合は
+    /// リダイレクトとして現在ノードの URL を寄せます。
+    private var expectedURLByTabID: [UUID: String] = [:]
+    /// 復元タブの初回読み込みを一度だけ試みるための印です。
+    private var restoreAttemptedTabIDs: Set<UUID> = []
     private var lastActiveTabByMode: [BrowserMode: UUID] = [:]
 
     init() {
@@ -113,16 +117,32 @@ final class BrowserStore: ObservableObject {
         let delegate = WebViewDelegate(store: self, tabID: tab.id)
         webView.navigationDelegate = delegate
         webView.uiDelegate = delegate
+        delegate.observe(webView)
         delegates[tab.id] = delegate
         webViews[tab.id] = webView
         return webView
+    }
+
+    /// 画面に表示されるタブの WebView に現在ノードが読み込まれているか保証します。
+    /// 再起動直後の復元タブや、まだ一度も表示していないタブは WebView が
+    /// 空のままなので、ここで現在ノードの URL を読み込みます
+    /// （記録済みノードの再表示なので新規記録はしません）。
+    func ensureLoaded(tab: BrowserTab) {
+        let webView = webView(for: tab)
+        guard webView.url == nil, !webView.isLoading,
+              !restoreAttemptedTabIDs.contains(tab.id),
+              let urlString = tab.currentURLString,
+              let url = URL(string: urlString) else { return }
+        restoreAttemptedTabIDs.insert(tab.id)
+        load(url: url, in: tab, recordInTree: false)
     }
 
     private func discardWebView(tabID: UUID) {
         webViews[tabID]?.stopLoading()
         webViews.removeValue(forKey: tabID)
         delegates.removeValue(forKey: tabID)
-        suppressRecordingTabIDs.remove(tabID)
+        expectedURLByTabID.removeValue(forKey: tabID)
+        restoreAttemptedTabIDs.remove(tabID)
         loadingTabIDs.remove(tabID)
     }
 
@@ -140,11 +160,32 @@ final class BrowserStore: ObservableObject {
 
     private func load(url: URL, in tab: BrowserTab, recordInTree: Bool) {
         if recordInTree {
-            suppressRecordingTabIDs.remove(tab.id)
+            expectedURLByTabID.removeValue(forKey: tab.id)
         } else {
-            suppressRecordingTabIDs.insert(tab.id)
+            expectedURLByTabID[tab.id] = url.absoluteString
         }
         webView(for: tab).load(URLRequest(url: url))
+    }
+
+    /// アドレス欄右端の再読み込み／停止です。
+    func reloadOrStopActiveTab() {
+        guard let tab = activeTab else { return }
+        let webView = webView(for: tab)
+        if webView.isLoading {
+            webView.stopLoading()
+            loadingTabIDs.remove(tab.id)
+            return
+        }
+        if webView.url != nil {
+            if let current = tab.currentURLString {
+                expectedURLByTabID[tab.id] = current
+            }
+            webView.reload()
+        } else if let urlString = tab.currentURLString,
+                  let url = URL(string: urlString) {
+            restoreAttemptedTabIDs.remove(tab.id)
+            load(url: url, in: tab, recordInTree: false)
+        }
     }
 
     func goBack() {
@@ -173,21 +214,49 @@ final class BrowserStore: ObservableObject {
         save()
     }
 
-    /// WebView の読み込み完了通知を受けて世界線と履歴へ記録します。
-    func handleNavigationFinished(tabID: UUID, urlString: String, title: String) {
-        loadingTabIDs.remove(tabID)
-        guard let tab = tabs.first(where: { $0.id == tabID }) else { return }
-        if suppressRecordingTabIDs.contains(tabID) {
-            suppressRecordingTabIDs.remove(tabID)
-            mutateTab(tabID) { $0.tree.updateCurrentTitle(title) }
-        } else {
-            mutateTab(tabID) {
-                $0.tree.recordNavigation(urlString: urlString, title: title)
+    /// 記録の入口です。didCommit / didFinish / URL の KVO（SPA の
+    /// pushState 等）/ 読み込み失敗のいずれからも呼ばれ、同じ URL は
+    /// 世界線側で重複排除されます。以前は didFinish のみだったため、
+    /// SPA 遷移・読み込みが終わらないページ・失敗した遷移が
+    /// タブにもツリーにも残りませんでした。
+    func recordNavigationIfNeeded(tabID: UUID, urlString: String, title: String) {
+        guard Self.isRecordable(urlString),
+              let tab = tabs.first(where: { $0.id == tabID }) else { return }
+        if let expected = expectedURLByTabID[tabID] {
+            // ツリー移動・復元・再読み込みの到達。到達先が期待と違えば
+            // リダイレクトとして現在ノードを寄せ、新規ノードは作りません。
+            expectedURLByTabID.removeValue(forKey: tabID)
+            if urlString == expected {
+                mutateTab(tabID) { $0.tree.updateCurrentTitle(title) }
+            } else {
+                mutateTab(tabID) { $0.tree.updateCurrentURL(urlString, title: title) }
             }
-            if tab.mode == .normal {
-                recordHistory(urlString: urlString, title: title)
-            }
+            save()
+            return
         }
+        let isNewNode = tab.currentURLString != urlString
+        mutateTab(tabID) {
+            $0.tree.recordNavigation(urlString: urlString, title: title)
+        }
+        if isNewNode, tab.mode == .normal {
+            recordHistory(urlString: urlString, title: title)
+        }
+        save()
+    }
+
+    private static func isRecordable(_ urlString: String) -> Bool {
+        guard let scheme = URL(string: urlString)?.scheme?.lowercased() else {
+            return false
+        }
+        return scheme == "http" || scheme == "https"
+    }
+
+    /// タイトルだけが後から変わった場合（SPA 等）に現在ノードへ反映します。
+    func handleTitleChanged(tabID: UUID, title: String) {
+        guard !title.isEmpty,
+              let tab = tabs.first(where: { $0.id == tabID }),
+              tab.tree.currentNode?.title != title else { return }
+        mutateTab(tabID) { $0.tree.updateCurrentTitle(title) }
         save()
     }
 
@@ -195,9 +264,30 @@ final class BrowserStore: ObservableObject {
         loadingTabIDs.insert(tabID)
     }
 
-    func handleNavigationFailed(tabID: UUID) {
+    /// ページ内のリンク押下など、ユーザーが始めた遷移では
+    /// 復元・ツリー移動の期待値を捨てて通常どおり新規記録します。
+    func handleUserInitiatedNavigation(tabID: UUID) {
+        expectedURLByTabID.removeValue(forKey: tabID)
+    }
+
+    func handleNavigationFinished(tabID: UUID, urlString: String, title: String) {
         loadingTabIDs.remove(tabID)
-        suppressRecordingTabIDs.remove(tabID)
+        recordNavigationIfNeeded(tabID: tabID, urlString: urlString, title: title)
+    }
+
+    /// 読み込み失敗でも、行き先 URL はタブに残します
+    /// （再読み込みで再試行できるように）。ただしユーザーが次の遷移で
+    /// 打ち切った分（cancelled）は記録しません。
+    func handleNavigationFailed(tabID: UUID, urlString: String?, errorCode: Int) {
+        loadingTabIDs.remove(tabID)
+        if errorCode == NSURLErrorCancelled {
+            return
+        }
+        if let urlString {
+            recordNavigationIfNeeded(tabID: tabID, urlString: urlString, title: "")
+        } else {
+            expectedURLByTabID.removeValue(forKey: tabID)
+        }
     }
 
     // MARK: - タブ操作

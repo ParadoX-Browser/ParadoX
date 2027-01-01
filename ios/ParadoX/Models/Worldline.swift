@@ -106,6 +106,16 @@ struct WorldlineTree: Codable, Hashable {
         nodes[currentID] = node
     }
 
+    /// ツリー移動先がリダイレクトで別 URL になった場合などに、
+    /// 新しいノードを作らず現在ノードの URL を実到達先へ寄せます。
+    mutating func updateCurrentURL(_ urlString: String, title: String) {
+        guard let currentID, var node = nodes[currentID] else { return }
+        node.urlString = urlString
+        if !title.isEmpty { node.title = title }
+        node.lastOpenedAt = Date()
+        nodes[currentID] = node
+    }
+
     @discardableResult
     mutating func goBack(now: Date = Date()) -> WorldlineNode? {
         guard let currentID, let parent = parent(of: currentID) else { return nil }

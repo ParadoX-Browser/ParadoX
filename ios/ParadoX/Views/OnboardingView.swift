@@ -11,11 +11,15 @@ struct OnboardingView: View {
 
     var body: some View {
         ZStack {
-            selectedTheme.backgroundGradient
-                .ignoresSafeArea()
+            AuroraBackground(theme: selectedTheme)
             VStack(spacing: 16) {
+                Image("Logo")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 88, height: 88)
+                    .shadow(color: .black.opacity(0.35), radius: 12, y: 7)
                 Text("ParadoX")
-                    .font(.system(size: 40, weight: .bold, design: .rounded))
+                    .font(.system(size: 40, weight: .semibold))
                     .foregroundStyle(.white)
                 Text(BrowserStore.displayVersion)
                     .font(.caption)
