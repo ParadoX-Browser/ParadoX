@@ -16,7 +16,7 @@ struct OnboardingView: View {
                 Image("Logo")
                     .resizable()
                     .scaledToFit()
-                    .frame(width: 88, height: 88)
+                    .frame(width: 64, height: 64)
                     .shadow(color: .black.opacity(0.35), radius: 12, y: 7)
                 Text("ParadoX")
                     .font(.system(size: 40, weight: .semibold))
@@ -27,12 +27,15 @@ struct OnboardingView: View {
 
                 if step == 0 {
                     termsStep
+                        .transition(.opacity)
                 } else {
                     themeStep
+                        .transition(.opacity)
                 }
             }
             .padding()
         }
+        .animation(.easeInOut(duration: 0.1), value: step)
         .onAppear {
             selectedTheme = store.colorTheme
             selectedAppearance = store.appearance
@@ -41,6 +44,10 @@ struct OnboardingView: View {
 
     private var termsStep: some View {
         VStack(spacing: 12) {
+            Image("LineArtWelcome")
+                .resizable()
+                .scaledToFit()
+                .frame(height: 118)
             Text(Terms.title)
                 .font(.headline)
                 .foregroundStyle(.white)
@@ -57,7 +64,7 @@ struct OnboardingView: View {
                 .foregroundStyle(.white)
                 .tint(.white)
             Button("同意して進む") {
-                step = 1
+                withAnimation(.easeInOut(duration: 0.1)) { step = 1 }
             }
             .buttonStyle(.borderedProminent)
             .tint(.white)
@@ -68,6 +75,16 @@ struct OnboardingView: View {
 
     private var themeStep: some View {
         VStack(spacing: 16) {
+            HStack(spacing: 12) {
+                Image("LineArtLight")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(height: 64)
+                Image("LineArtDark")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(height: 64)
+            }
             Text("テーマを選んでください")
                 .font(.headline)
                 .foregroundStyle(.white)
@@ -108,7 +125,7 @@ struct OnboardingView: View {
             .foregroundStyle(selectedTheme.accent)
 
             Button("規約に戻る") {
-                step = 0
+                withAnimation(.easeInOut(duration: 0.1)) { step = 0 }
             }
             .font(.footnote)
             .foregroundStyle(.white.opacity(0.85))

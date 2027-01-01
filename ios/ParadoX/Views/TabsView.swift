@@ -88,10 +88,12 @@ struct TabsView: View {
             && section.id == store.activeSection(for: mode).id
         return VStack(alignment: .leading, spacing: 10) {
             Button {
-                if expandedSectionIDs.contains(section.id) {
-                    expandedSectionIDs.remove(section.id)
-                } else {
-                    expandedSectionIDs.insert(section.id)
+                withAnimation(.easeInOut(duration: 0.1)) {
+                    if expandedSectionIDs.contains(section.id) {
+                        expandedSectionIDs.remove(section.id)
+                    } else {
+                        expandedSectionIDs.insert(section.id)
+                    }
                 }
             } label: {
                 HStack(spacing: 6) {
@@ -123,6 +125,7 @@ struct TabsView: View {
 
             if expanded {
                 LazyVGrid(columns: columns, spacing: 12) {
+                    // タブ削除・追加は 0.1 秒かけて急な消え方を和らげます。
                     ForEach(sectionTabs) { tab in
                         tabCard(tab)
                     }
@@ -130,6 +133,8 @@ struct TabsView: View {
                         newTabCard(section: section)
                     }
                 }
+                .animation(.easeInOut(duration: 0.1),
+                           value: sectionTabs.map(\.id))
             }
         }
     }
@@ -147,7 +152,9 @@ struct TabsView: View {
                     .lineLimit(1)
                 Spacer()
                 Button {
-                    store.closeTab(tab)
+                    withAnimation(.easeInOut(duration: 0.1)) {
+                        store.closeTab(tab)
+                    }
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(.secondary)

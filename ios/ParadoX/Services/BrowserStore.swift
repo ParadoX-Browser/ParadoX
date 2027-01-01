@@ -25,6 +25,10 @@ final class BrowserStore: ObservableObject {
     @Published var appearance: AppearanceChoice = .system
     @Published var agreedTermsVersion: Int = 0
     @Published var loadingTabIDs: Set<UUID> = []
+    /// 実践形式チュートリアルを終えた（またはスキップした）かどうか。
+    @Published var tutorialCompleted = false
+    /// メニューからチュートリアル再表示が求められた合図です。
+    @Published var tutorialRequested = false
 
     let dataStoreProvider = DataStoreProvider()
     let syncService: SyncService = UnconfiguredSyncService()
@@ -98,6 +102,12 @@ final class BrowserStore: ObservableObject {
         colorTheme = theme
         self.appearance = appearance
         agreedTermsVersion = BrowserStore.currentTermsVersion
+        save()
+    }
+
+    func completeTutorial() {
+        tutorialCompleted = true
+        tutorialRequested = false
         save()
     }
 
@@ -489,6 +499,8 @@ final class BrowserStore: ObservableObject {
         var colorTheme: ColorTheme
         var appearance: AppearanceChoice
         var agreedTermsVersion: Int
+        // 後から追加した項目は旧データに無いため任意にします。
+        var tutorialCompleted: Bool?
     }
 
     private func stateFileURL() -> URL {
@@ -523,6 +535,7 @@ final class BrowserStore: ObservableObject {
         colorTheme = state.colorTheme
         appearance = state.appearance
         agreedTermsVersion = state.agreedTermsVersion
+        tutorialCompleted = state.tutorialCompleted ?? false
     }
 
     private func applyDefaults() {
@@ -562,7 +575,8 @@ final class BrowserStore: ObservableObject {
                 activeSectionByMode.map { ($0.key.rawValue, $0.value) }),
             colorTheme: colorTheme,
             appearance: appearance,
-            agreedTermsVersion: agreedTermsVersion)
+            agreedTermsVersion: agreedTermsVersion,
+            tutorialCompleted: tutorialCompleted)
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

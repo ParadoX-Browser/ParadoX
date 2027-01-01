@@ -62,6 +62,12 @@ struct MenuView: View {
 
                 Section {
                     Button {
+                        store.tutorialRequested = true
+                        dismiss()
+                    } label: {
+                        Label("チュートリアル", systemImage: "graduationcap")
+                    }
+                    Button {
                         showingTerms = true
                     } label: {
                         Label("利用規約・プライバシーポリシー", systemImage: "doc.text")

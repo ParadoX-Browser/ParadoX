@@ -10,11 +10,13 @@ struct BrowserView: View {
     @State private var showingTabs = false
     @State private var showingMenu = false
     @State private var showingSections = false
+    @State private var tutorialStep: Int?
 
     var body: some View {
         ZStack {
             AuroraBackground(theme: store.colorTheme,
                              dimmed: store.activeMode == .secret)
+                .animation(.easeInOut(duration: 0.1), value: store.activeMode)
 
             VStack(spacing: 0) {
                 topBar
@@ -24,10 +26,27 @@ struct BrowserView: View {
                         .tint(.white)
                 }
                 content
+                    .animation(.easeInOut(duration: 0.1), value: store.activeTabID)
                 bottomBar
             }
 
             edgeSwipeStrips
+
+            if let step = tutorialStep {
+                TutorialOverlay(
+                    showingTree: showingTree,
+                    showingMenu: showingMenu,
+                    showingSections: showingSections,
+                    step: Binding(
+                        get: { tutorialStep ?? step },
+                        set: { tutorialStep = $0 }),
+                    onFinish: {
+                        withAnimation(.easeInOut(duration: 0.1)) {
+                            tutorialStep = nil
+                        }
+                        store.completeTutorial()
+                    })
+            }
         }
         .sheet(isPresented: $showingTree) { TreeView() }
         .sheet(isPresented: $showingTabs) { TabsView() }
@@ -37,7 +56,19 @@ struct BrowserView: View {
         .onChange(of: store.activeTab?.currentURLString) { _, _ in
             if !addressFocused { syncAddressText() }
         }
-        .onAppear { syncAddressText() }
+        .onAppear {
+            syncAddressText()
+            // 初期設定の直後（未完了の場合）にチュートリアルを出します。
+            if !store.tutorialCompleted {
+                tutorialStep = 0
+            }
+        }
+        .onChange(of: store.tutorialRequested) { _, requested in
+            if requested {
+                tutorialStep = 0
+                store.tutorialRequested = false
+            }
+        }
     }
 
     // MARK: - 上部（モード・セクション）
