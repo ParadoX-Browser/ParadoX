@@ -1,12 +1,17 @@
 import Compression
 import CryptoKit
 import Foundation
+import WebKit
 
 // 軽量な ParadoX 向け拡張機能の基盤です。Chrome 拡張の完全互換は
-// 目指さず、popup／options ページの表示と content script 相当
-// （対象サイトへの JS 注入）が成立する範囲を扱います。
+// 目指さず、popup／options ページの表示（window.paradox 橋＋
+// chrome.storage.local は ExtensionBridge.swift）と content script
+// 相当（対象サイトへの JS／CSS 注入）が成立する範囲を扱います。
+// document_start は WKUserScript（atDocumentStart、ページ文脈＝
+// MAIN ワールド相当）で、document_end／document_idle は
+// didFinish での evaluateJavaScript で注入します。
 // background／service worker、通信遮断（declarativeNetRequest 等）、
-// chrome.* API 全般、window.paradox 橋は未対応で、確認画面用の
+// chrome.storage.local 以外の chrome.* API は未対応で、確認画面用の
 // 警告として明示します。判定と上限は Android 版に合わせます。
 // インストール済み拡張とその保存データは端末内のみで、同期しません。
 
@@ -230,6 +235,8 @@ struct ExtensionManifest: Hashable, Sendable {
     var hostPermissions: [String]
     var optionalHostPermissions: [String]
     var contentScripts: [ExtensionContentScript]
+    /// `paradox.library_tags` 宣言です。無ければ nil です。
+    var libraryTags: ExtensionLibraryTags?
     var popup: String
     var options: String
     var hasBackground: Bool
@@ -282,6 +289,14 @@ struct ExtensionManifest: Hashable, Sendable {
             }
         } else {
             contentScripts = []
+        }
+        if let tags = object["paradox"]?.objectValue?["library_tags"]?
+            .objectValue {
+            libraryTags = ExtensionLibraryTags(
+                matches: tags["matches"]?.stringArrayValue ?? [],
+                js: tags["js"]?.stringValue ?? "")
+        } else {
+            libraryTags = nil
         }
         let action = object["action"]?.objectValue
             ?? object["browser_action"]?.objectValue
@@ -343,6 +358,12 @@ struct ExtensionScriptInjection: Hashable, Sendable {
 final class ExtensionStore: ObservableObject {
     @Published private(set) var installed: [InstalledExtension] = []
 
+    /// インストール／削除／有効・無効が変わったときの通知です。
+    /// BrowserStore が既存タブの WebView へ document_start 用
+    /// ユーザースクリプトを貼り直すために使います（WebView 生成時に
+    /// 固定したままだと古い拡張が残るため）。
+    var onInstalledChanged: (@MainActor () -> Void)?
+
     /// 拡張機能フォルダの親です。配下に id ごとのフォルダと
     /// 一覧ファイル `extensions.json` を持ちます。
     let rootDirectory: URL
@@ -357,8 +378,7 @@ final class ExtensionStore: ObservableObject {
     static let unsupportedFeatures: [String] = [
         "バックグラウンド実行（background／service worker）",
         "通信の遮断・書き換え（declarativeNetRequest等）",
-        "chrome.* API全般",
-        "window.paradox APIの橋（統合側で未実装）",
+        "chrome.* API（storage.local以外）",
     ]
 
     /// 権限の表示ラベルです（Android 版 `EXT_PERMISSION_LABELS` と同じ）。
@@ -368,6 +388,7 @@ final class ExtensionStore: ObservableObject {
         "paradoxLibrary": "ParadoXの書庫の読み取り",
         "paradoxBookmarks": "ParadoXのブックマークの読み取り",
         "paradoxDownloads": "ParadoXのダウンロードの読み取り",
+        "paradoxLibraryTags": "書庫保存時にタグをメモへ追記",
         "storage": "拡張機能のデータ保存",
         "activeTab": "現在のタブへのアクセス",
         "declarativeNetRequest": "通信の遮断・書き換え",
@@ -501,6 +522,9 @@ final class ExtensionStore: ObservableObject {
         for script in manifest.contentScripts {
             collect(script.matches, optional: false)
         }
+        if let libraryTags = manifest.libraryTags {
+            collect(libraryTags.matches, optional: false)
+        }
         if manifest.hasBackground {
             warnings.append(
                 "バックグラウンド実行（background／service worker）"
@@ -614,6 +638,9 @@ final class ExtensionStore: ObservableObject {
             permissions: manifest.permissions,
             hostPermissions: manifest.hostPermissions,
             contentScripts: manifest.contentScripts,
+            libraryTags: manifest.libraryTags.flatMap { tags in
+                ExtensionStore.isSafeExtensionPath(tags.js) ? tags : nil
+            },
             popup: ExtensionStore.isSafeExtensionPath(manifest.popup)
                 ? manifest.popup : "",
             options: ExtensionStore.isSafeExtensionPath(manifest.options)
@@ -623,6 +650,7 @@ final class ExtensionStore: ObservableObject {
         installed.removeAll { $0.id == id }
         installed.append(ext)
         try save()
+        onInstalledChanged?()
         return ext
     }
 
@@ -643,6 +671,7 @@ final class ExtensionStore: ObservableObject {
         try? FileManager.default.removeItem(at: storageFileURL(id: id))
         installed.removeAll { $0.id == id }
         try save()
+        onInstalledChanged?()
     }
 
     func setEnabled(id: String, enabled: Bool) throws {
@@ -652,6 +681,7 @@ final class ExtensionStore: ObservableObject {
         }
         installed[index].enabled = enabled
         try save()
+        onInstalledChanged?()
     }
 
     /// zip 内パスの安全性です。絶対パスと親参照を弾きます
@@ -750,8 +780,8 @@ final class ExtensionStore: ObservableObject {
     }
 
     /// 対象 URL に一致する content script の CSS です。
-    /// 注入方法（WKUserScript で style 要素を作る等）は統合側で
-    /// 決めてください。Android 版は CSS を注入しません。
+    /// document_end／document_idle 分は didFinish で style 要素を
+    /// 作って注入し、document_start 分は WKUserScript 側で扱います。
     func contentStyles(for url: URL, documentStart: Bool) -> [String] {
         var out: [String] = []
         for ext in installed where ext.enabled {
@@ -776,6 +806,223 @@ final class ExtensionStore: ObservableObject {
             }
         }
         return out
+    }
+
+    // MARK: - document_start 注入（WKUserScript）
+
+    /// 文字列を JS の文字列リテラルにします（JSON 形式）。
+    static func jsStringLiteral(_ value: String) -> String {
+        guard let data = try? JSONSerialization.data(
+            withJSONObject: [value]),
+              let text = String(data: data, encoding: .utf8),
+              text.count >= 2 else { return "\"\"" }
+        return String(text.dropFirst().dropLast())
+    }
+
+    /// match pattern 1 件を、ページ側で評価する JS の真偽式にします。
+    /// 判定は `matchPatternMatches` と同じ意味です（scheme／host／
+    /// path のみ。クエリは見ません）。不正な pattern は `false` です。
+    static func matchPatternJSCondition(pattern: String) -> String {
+        if pattern == "<all_urls>" {
+            return "(__pxScheme==='http'||__pxScheme==='https')"
+        }
+        let regex = "^([a-z*]+)://([^/]+)(/.*)$"
+        guard let expression = try? NSRegularExpression(pattern: regex),
+              let match = expression.firstMatch(
+                in: pattern,
+                range: NSRange(pattern.startIndex..., in: pattern)),
+              match.numberOfRanges == 4,
+              let schemeRange = Range(match.range(at: 1), in: pattern),
+              let hostRange = Range(match.range(at: 2), in: pattern),
+              let pathRange = Range(match.range(at: 3), in: pattern)
+        else { return "false" }
+        let schemePattern = String(pattern[schemeRange])
+        let schemeCondition = schemePattern == "*"
+            ? "(__pxScheme==='http'||__pxScheme==='https')"
+            : "__pxScheme===\(jsStringLiteral(schemePattern))"
+        let hostPattern = String(pattern[hostRange]).lowercased()
+        let hostCondition: String
+        if hostPattern == "*" {
+            hostCondition = "true"
+        } else if hostPattern.hasPrefix("*.") {
+            let suffix = String(hostPattern.dropFirst(2))
+            hostCondition = "(__pxHost===\(jsStringLiteral(suffix))"
+                + "||__pxHost.endsWith(\(jsStringLiteral("." + suffix))))"
+        } else {
+            hostCondition = "__pxHost===\(jsStringLiteral(hostPattern))"
+        }
+        let pathPattern = String(pattern[pathRange])
+        let pathRegex = "^" + NSRegularExpression.escapedPattern(
+            for: pathPattern).replacingOccurrences(
+                of: "\\*", with: ".*") + "$"
+        let pathCondition = "new RegExp(\(jsStringLiteral(pathRegex)))"
+            + ".test(__pxPath)"
+        return "(\(schemeCondition)&&\(hostCondition)&&\(pathCondition))"
+    }
+
+    /// matches のいずれかに一致したら本体を実行するガードで包みます。
+    /// WKUserScript は URL ごとに貼り分けられないため、判定は
+    /// ページ側で行います。
+    static func guardedScript(matches: [String], body: String) -> String {
+        let conditions = matches.map {
+            matchPatternJSCondition(pattern: $0)
+        }
+        let joined = conditions.isEmpty
+            ? "false" : conditions.joined(separator: "||")
+        return "(function(){"
+            + "var __pxScheme=location.protocol.replace(/:$/,'');"
+            + "var __pxHost=location.hostname;"
+            + "var __pxPath=location.pathname||'/';"
+            + "if(!(\(joined)))return;"
+            + body
+            + "})();"
+    }
+
+    /// 有効な拡張の document_start content script（JS／CSS）を
+    /// WKUserScript 一覧にします。ページ文脈（`.page`＝MAIN
+    /// ワールド相当）で実行されるため、`world: "MAIN"` 宣言の
+    /// 拡張もそのまま成立します。逆に分離ワールドは無く、
+    /// ページ側 JS から見える点は Android 版と同じです。
+    func documentStartUserScripts() -> [WKUserScript] {
+        var out: [WKUserScript] = []
+        for ext in installed where ext.enabled {
+            for script in ext.contentScripts where script.isDocumentStart {
+                let allFrames = script.extra["all_frames"]?.boolValue
+                    ?? false
+                for path in script.js {
+                    guard let code = scriptFileText(
+                        id: ext.id, relativePath: path) else { continue }
+                    let body = "(function(){\n" + code + "\n})();"
+                    out.append(WKUserScript(
+                        source: ExtensionStore.guardedScript(
+                            matches: script.matches, body: body),
+                        injectionTime: .atDocumentStart,
+                        forMainFrameOnly: !allFrames,
+                        in: .page))
+                }
+                for path in script.css {
+                    guard let css = scriptFileText(
+                        id: ext.id, relativePath: path) else { continue }
+                    let body = "(function(){var css="
+                        + ExtensionStore.jsStringLiteral(css) + ";"
+                        + "function add(){var s=document.createElement"
+                        + "('style');s.textContent=css;"
+                        + "(document.head||document.documentElement)"
+                        + ".appendChild(s);}"
+                        + "if(document.documentElement)add();"
+                        + "else document.addEventListener("
+                        + "'DOMContentLoaded',add);})();"
+                    out.append(WKUserScript(
+                        source: ExtensionStore.guardedScript(
+                            matches: script.matches, body: body),
+                        injectionTime: .atDocumentStart,
+                        forMainFrameOnly: !allFrames,
+                        in: .page))
+                }
+            }
+        }
+        return out
+    }
+
+    /// タブの WebView へ document_start 用ユーザースクリプトを
+    /// 貼り直します。WKUserContentController は個別削除ができない
+    /// ため全消ししてから入れ直します。このコントローラの
+    /// ユーザースクリプトは拡張機能専用として扱ってください
+    /// （他用途で addUserScript するとここで消えます）。
+    /// 既に読み込み済みのページには遡って効かず、次の読み込みから
+    /// 反映されます。
+    func refreshUserScripts(on webView: WKWebView) {
+        let controller = webView.configuration.userContentController
+        controller.removeAllUserScripts()
+        for script in documentStartUserScripts() {
+            controller.addUserScript(script)
+        }
+    }
+
+    private func scriptFileText(id: String,
+                                relativePath: String) -> String? {
+        guard let fileURL = fileURL(id: id, relativePath: relativePath),
+              let data = try? Data(contentsOf: fileURL),
+              data.count <= ExtensionStore.maxContentScriptBytes
+        else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    // MARK: - 書庫タグ（paradox.library_tags）
+
+    /// 書庫保存時に実行するタグ取得スクリプトです。権限
+    /// `paradoxLibraryTags` を持ち、matches が対象 URL に一致する
+    /// 有効な拡張だけが対象です。`javaScript` は契約どおり
+    /// `(function(){ <内容> })()` 形式で、返り値がタグ配列です。
+    func libraryTagScripts(for url: URL) -> [ExtensionScriptInjection] {
+        var out: [ExtensionScriptInjection] = []
+        for ext in installed where ext.enabled {
+            guard ext.hasPermission("paradoxLibraryTags"),
+                  let tags = ext.libraryTags,
+                  tags.matches.contains(where: {
+                      ExtensionStore.matchPatternMatches(
+                          pattern: $0, url: url)
+                  }),
+                  let code = scriptFileText(
+                      id: ext.id, relativePath: tags.js)
+            else { continue }
+            out.append(ExtensionScriptInjection(
+                extensionID: ext.id, relativePath: tags.js,
+                javaScript: "(function(){\n" + code + "\n})()"))
+        }
+        return out
+    }
+
+    /// タグ配列の整形です（契約どおり: 文字列のみ・trim・先頭の
+    /// `#` 除去・重複除去・最大 30 件）。配列でなければ空です。
+    static func normalizeLibraryTags(_ value: Any?) -> [String] {
+        guard let array = value as? [Any] else { return [] }
+        var out: [String] = []
+        for item in array {
+            guard let raw = item as? String else { continue }
+            var tag = raw.trimmingCharacters(
+                in: .whitespacesAndNewlines)
+            while tag.hasPrefix("#") { tag.removeFirst() }
+            tag = tag.trimmingCharacters(in: .whitespacesAndNewlines)
+            if tag.isEmpty || out.contains(tag) { continue }
+            out.append(tag)
+            if out.count >= 30 { break }
+        }
+        return out
+    }
+
+    /// 複数拡張分のタグを順序を保って統合します（上限 30 件）。
+    static func mergeLibraryTags(_ groups: [[String]]) -> [String] {
+        var out: [String] = []
+        for group in groups {
+            for tag in group where !out.contains(tag) {
+                out.append(tag)
+                if out.count >= 30 { return out }
+            }
+        }
+        return out
+    }
+
+    // MARK: - chrome.storage.local 相当の保存
+
+    /// 拡張ごとの保存データ（JSON オブジェクト）です。
+    func storageObject(id: String) -> [String: JSONValue] {
+        guard let data = try? Data(contentsOf: storageFileURL(id: id)),
+              let decoded = try? JSONDecoder().decode(
+                [String: JSONValue].self, from: data) else {
+            return [:]
+        }
+        return decoded
+    }
+
+    func saveStorageObject(id: String, _ object: [String: JSONValue]) {
+        let url = storageFileURL(id: id)
+        try? FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(),
+            withIntermediateDirectories: true)
+        if let data = try? JSONEncoder().encode(object) {
+            try? data.write(to: url, options: [.atomic])
+        }
     }
 
     /// match pattern の判定です（Android 版 `matchPatternMatches` と同じ）。

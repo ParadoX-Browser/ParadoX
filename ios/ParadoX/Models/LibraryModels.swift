@@ -489,6 +489,20 @@ struct ExtensionContentScript: Codable, Hashable, Sendable {
     }
 }
 
+/// manifest の `paradox.library_tags` 宣言です（OtaPix 契約）。
+/// 書庫保存時に、権限 `paradoxLibraryTags` を持ち `matches` が
+/// 対象ページに一致する拡張の `js` をページ文脈で実行し、返った
+/// タグ配列をメモ末尾へ追記します。
+struct ExtensionLibraryTags: Codable, Hashable, Sendable {
+    var matches: [String]
+    var js: String
+
+    init(matches: [String] = [], js: String = "") {
+        self.matches = matches
+        self.js = js
+    }
+}
+
 /// インストール済み拡張機能 1 件分です。Android 版の保存形式
 /// （`extensions` 一覧の各項目）に合わせます。
 /// 拡張機能とその保存データは端末内のみで、同期しません（Android 版と同じ）。
@@ -501,6 +515,8 @@ struct InstalledExtension: Codable, Identifiable, Hashable, Sendable {
     var permissions: [String]
     var hostPermissions: [String]
     var contentScripts: [ExtensionContentScript]
+    /// `paradox.library_tags` 宣言です。無ければ nil です。
+    var libraryTags: ExtensionLibraryTags?
     /// popup ページの相対パスです。無ければ空文字列です。
     var popup: String
     /// 設定ページの相対パスです。無ければ空文字列です。
@@ -514,6 +530,7 @@ struct InstalledExtension: Codable, Identifiable, Hashable, Sendable {
     init(id: String, name: String, version: String, description: String = "",
          permissions: [String] = [], hostPermissions: [String] = [],
          contentScripts: [ExtensionContentScript] = [],
+         libraryTags: ExtensionLibraryTags? = nil,
          popup: String = "", options: String = "", enabled: Bool = true,
          source: String = "hub", sha256: String = "") {
         self.id = id
@@ -523,6 +540,7 @@ struct InstalledExtension: Codable, Identifiable, Hashable, Sendable {
         self.permissions = permissions
         self.hostPermissions = hostPermissions
         self.contentScripts = contentScripts
+        self.libraryTags = libraryTags
         self.popup = popup
         self.options = options
         self.enabled = enabled
@@ -536,7 +554,8 @@ struct InstalledExtension: Codable, Identifiable, Hashable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, name, version, description, permissions, hostPermissions
-        case contentScripts, popup, options, enabled, source, sha256
+        case contentScripts, libraryTags, popup, options, enabled, source
+        case sha256
     }
 
     init(from decoder: Decoder) throws {
@@ -553,6 +572,8 @@ struct InstalledExtension: Codable, Identifiable, Hashable, Sendable {
             [String].self, forKey: .hostPermissions) ?? []
         contentScripts = try container.decodeIfPresent(
             [ExtensionContentScript].self, forKey: .contentScripts) ?? []
+        libraryTags = try container.decodeIfPresent(
+            ExtensionLibraryTags.self, forKey: .libraryTags)
         popup = try container.decodeIfPresent(String.self, forKey: .popup) ?? ""
         options = try container.decodeIfPresent(
             String.self, forKey: .options) ?? ""

@@ -39,7 +39,8 @@ const {
   downloadModeForPartition,
   sanitizeDownloadFilename,
   uniqueDownloadFilename,
-  assessSyncPassphrase
+  assessSyncPassphrase,
+  normalizeLibraryTags
 } = require('./logic');
 const Ai = require('./ai');
 const Ext = require('./extensions');
@@ -3000,6 +3001,74 @@ ParadoxApi.ipcHandle('paradox:page-meta', async (_e, tabId) => {
   };
 });
 
+/* ---------- library tag hook (paradoxLibraryTags) ----------
+   At library-save time the renderer asks for the active tab's
+   tags. Every enabled extension that holds the
+   paradoxLibraryTags permission and declares
+   paradox.library_tags with a match pattern covering the
+   tab's URL gets its extractor file run in the page context
+   as (function(){ <file> })(); the file returns an array of
+   tag strings. Results are merged and normalised here (see
+   logic.normalizeLibraryTags) so the renderer only ever
+   prefills a clean "#tag" line the user can edit. Any
+   failure — no hook, unreadable file, exception, timeout,
+   non-array result — yields no tags from that extension and
+   never blocks saving. */
+const LIBRARY_TAGS_TIMEOUT_MS = 3000;
+const LIBRARY_TAGS_MAX_FILE_BYTES = 512 * 1024;
+
+ParadoxApi.ipcHandle('paradox:library-tags', async (_e, tabId) => {
+  try {
+    const view = views.get(tabId);
+    if (!view) return [];
+    const url = ParadoxApi.tabUrl(view);
+    if (!/^https?:\/\//i.test(String(url || ''))) return [];
+    const hooks = [];
+    for (const ext of Ext.listInstalled(userDataDir())) {
+      if (!ext.enabled || ext.error) continue;
+      if (!ext.paradox || !ext.paradox.libraryTags) continue;
+      const hook = ext.libraryTags;
+      if (!hook || !hook.js || !Array.isArray(hook.matches)) continue;
+      if (!hook.matches.some((m) => Ext.matchPatternMatches(m, url))) {
+        continue;
+      }
+      hooks.push({ ext, hook });
+    }
+    if (!hooks.length) return [];
+    const runOne = async ({ ext, hook }) => {
+      try {
+        const file = path.resolve(ext.dir, ...hook.js.split('/'));
+        /* The declared path is validated at manifest read, but
+           re-check containment before reading: the extractor
+           must come from inside the extension folder. */
+        if (!file.startsWith(path.resolve(ext.dir) + path.sep)) return [];
+        const code = fs.readFileSync(file, 'utf8');
+        if (code.length > LIBRARY_TAGS_MAX_FILE_BYTES) return [];
+        let timer = null;
+        const timeout = new Promise((resolve) => {
+          timer = setTimeout(() => resolve(null), LIBRARY_TAGS_TIMEOUT_MS);
+        });
+        const result = await Promise.race([
+          ParadoxApi.executeInTab(
+            view,
+            '(function(){' + code + '\n})()',
+            true
+          ).catch(() => null),
+          timeout
+        ]);
+        clearTimeout(timer);
+        return Array.isArray(result) ? result : [];
+      } catch (_err) {
+        return [];
+      }
+    };
+    const batches = await Promise.all(hooks.map(runOne));
+    return normalizeLibraryTags(batches.flat());
+  } catch (_err) {
+    return [];
+  }
+});
+
 /* ---------- password vault IPC ---------- */
 
 ParadoxApi.ipcHandle('paradox:pw-status', async () => ({
@@ -5316,7 +5385,8 @@ ParadoxApi.ipcHandle('paradox:ext-api', async (e, method, args) => {
     write: false,
     library: false,
     bookmarks: false,
-    downloads: false
+    downloads: false,
+    libraryTags: false
   };
   if (need === 'read' && !granted.read && !granted.write) {
     return fail(tr('権限がありません（paradoxRead）'));

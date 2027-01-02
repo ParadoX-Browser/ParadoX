@@ -118,13 +118,12 @@ final class WebViewDelegate: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
                 }
                 for css in store.extensionStore
                     .contentStyles(for: url, documentStart: false) {
-                    let escaped = css
-                        .replacingOccurrences(of: "\\", with: "\\\\")
-                        .replacingOccurrences(of: "`", with: "\\`")
                     webView.evaluateJavaScript(
                         "(()=>{const s=document.createElement('style');"
-                        + "s.textContent=`\(escaped)`;"
-                        + "document.documentElement.appendChild(s);})()")
+                        + "s.textContent="
+                        + ExtensionStore.jsStringLiteral(css) + ";"
+                        + "(document.head||document.documentElement)"
+                        + ".appendChild(s);})()")
                 }
             }
         }

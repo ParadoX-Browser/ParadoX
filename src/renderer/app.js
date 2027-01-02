@@ -6118,7 +6118,17 @@ async function saveToLibrary() {
   const tab = activeTab();
   const node = currentNode(tab);
   if (!tab || !node || node.url === HOME) return;
-  const meta = await api.pageMeta(tab.id);
+  /* Library tag hook: extensions with paradoxLibraryTags may
+     supply the page's tags; they prefill the memo as a
+     "#tag" line the user can see and edit before saving.
+     Failure (or no such extension) keeps the old behaviour. */
+  const [meta, tags] = await Promise.all([
+    api.pageMeta(tab.id),
+    (typeof api.libraryTags === 'function'
+      ? api.libraryTags(tab.id)
+      : Promise.resolve([])
+    ).catch(() => [])
+  ]);
   const existing = state.library.find((x) => x.url === node.url);
   openDialog(tr('書庫'), (body) => {
     body.appendChild(
@@ -6133,7 +6143,10 @@ async function saveToLibrary() {
     const memoLabel = el('label', '', tr('メモ'));
     const memoInput = document.createElement('textarea');
     memoInput.rows = 3;
-    memoInput.value = existing ? existing.memo || '' : '';
+    memoInput.value = L.appendTagsToMemo(
+      existing ? existing.memo || '' : '',
+      Array.isArray(tags) ? tags : []
+    );
     body.append(secLabel, secInput, memoLabel, memoInput);
     dialogActions(body, tr('保存'), () => {
       const item = existing || { id: L.uid('lib'), savedAt: Date.now() };

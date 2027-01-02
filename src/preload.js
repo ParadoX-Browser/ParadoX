@@ -49,6 +49,7 @@ contextBridge.exposeInMainWorld('paradox', {
   clearSection: (mode, sectionId, cookieGroup) =>
     ipcRenderer.invoke('paradox:clear-section', mode, sectionId, cookieGroup),
   pageMeta: (tabId) => ipcRenderer.invoke('paradox:page-meta', tabId),
+  libraryTags: (tabId) => ipcRenderer.invoke('paradox:library-tags', tabId),
   faviconFetch: (tabId, urls) =>
     ipcRenderer.invoke('paradox:favicon-fetch', tabId, urls),
   faviconForUrl: (tab, url) =>

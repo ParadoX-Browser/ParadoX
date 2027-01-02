@@ -131,6 +131,7 @@ const PERMISSION_LABELS = {
   paradoxRead: 'ParadoXのツリー・タブ・セクションの読み取り',
   paradoxWrite: 'ParadoXのツリー移動・タブ・セクションの操作',
   paradoxLibrary: 'ParadoXの書庫の読み取り',
+  paradoxLibraryTags: '書庫へ保存するとき、ページのタグを読み取る',
   paradoxBookmarks: 'ParadoXのブックマークの読み取り',
   paradoxDownloads: 'ParadoXのダウンロードの読み取り',
   webRequestBlocking: '通信の遮断・書き換え'
@@ -168,10 +169,84 @@ function siteLabel(pattern) {
   return pattern;
 }
 
+/* Chrome match pattern ("https://*.example.com/*",
+   "<all_urls>", ...) against a URL. Scheme "*" means http or
+   https; host "*.example.com" covers example.com itself and
+   any subdomain; the path is a glob where "*" matches any
+   run of characters, tested against path + query. Invalid
+   patterns never match. Used by the library tag hook; kept
+   here so every platform implements the same semantics. */
+function matchPatternMatches(pattern, rawUrl) {
+  if (typeof pattern !== 'string' || !pattern) return false;
+  let url;
+  try {
+    url = new URL(String(rawUrl || ''));
+  } catch (_e) {
+    return false;
+  }
+  const scheme = url.protocol.replace(/:$/, '').toLowerCase();
+  if (pattern === '<all_urls>') {
+    return ['http', 'https', 'file', 'ftp'].includes(scheme);
+  }
+  const m = /^(\*|[a-z][a-z0-9+.-]*):\/\/([^/]*)(\/.*)$/i.exec(pattern);
+  if (!m) return false;
+  const wantScheme = m[1].toLowerCase();
+  if (wantScheme === '*') {
+    if (scheme !== 'http' && scheme !== 'https') return false;
+  } else if (wantScheme !== scheme) {
+    return false;
+  }
+  const wantHost = m[2].toLowerCase();
+  const host = url.hostname.toLowerCase();
+  if (wantHost === '*') {
+    /* any host */
+  } else if (wantHost.startsWith('*.')) {
+    const base = wantHost.slice(2);
+    if (host !== base && !host.endsWith('.' + base)) return false;
+  } else if (wantHost !== host) {
+    return false;
+  }
+  const pathGlob = m[3];
+  const target = url.pathname + url.search;
+  const re = new RegExp(
+    '^' +
+      pathGlob
+        .split('*')
+        .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+        .join('.*') +
+      '$'
+  );
+  return re.test(target);
+}
+
+/* The library tag hook declaration:
+     "paradox": { "library_tags": { "matches": [...], "js": "tags.js" } }
+   Returns {matches, js} or null. The js path must stay inside
+   the extension folder; matches must be a non-empty list of
+   pattern strings. The hook only runs when the extension
+   also holds the paradoxLibraryTags permission (checked by
+   the caller), at library-save time, in the page context. */
+function libraryTagsHook(manifest) {
+  const decl =
+    manifest &&
+    manifest.paradox &&
+    typeof manifest.paradox === 'object' &&
+    manifest.paradox.library_tags;
+  if (!decl || typeof decl !== 'object') return null;
+  if (typeof decl.js !== 'string' || !isSafeRelPath(decl.js)) return null;
+  if (!/\.js$/i.test(decl.js)) return null;
+  const matches = (Array.isArray(decl.matches) ? decl.matches : []).filter(
+    (p) => typeof p === 'string' && p
+  );
+  if (!matches.length) return null;
+  return { matches, js: decl.js };
+}
+
 /* Confirmation-screen summary of a manifest: API permissions
    with plain labels, and every site the extension can touch
    (host_permissions + content_scripts matches + MV2 host
-   patterns). Optional entries are flagged, not dropped. */
+   patterns + the library_tags hook's matches). Optional
+   entries are flagged, not dropped. */
 function permissionSummary(manifest) {
   const permissions = [];
   const sites = [];
@@ -210,6 +285,13 @@ function permissionSummary(manifest) {
   for (const cs of list(manifest.content_scripts)) {
     if (!cs || typeof cs !== 'object') continue;
     for (const m of list(cs.matches)) addSite(m, false);
+  }
+  /* The library tag hook runs its extractor in the page at
+     save time, so its matches are target sites too and must
+     show on the confirmation screen. */
+  const hook = libraryTagsHook(manifest);
+  if (hook) {
+    for (const m of hook.matches) addSite(m, false);
   }
   return { permissions, sites };
 }
@@ -355,7 +437,8 @@ function paradoxPermissions(manifest) {
     write: required.includes('paradoxWrite'),
     library: required.includes('paradoxLibrary'),
     bookmarks: required.includes('paradoxBookmarks'),
-    downloads: required.includes('paradoxDownloads')
+    downloads: required.includes('paradoxDownloads'),
+    libraryTags: required.includes('paradoxLibraryTags')
   };
 }
 
@@ -405,7 +488,8 @@ function manifestInfo(dir, manifest) {
     warnings,
     permissions: summary.permissions,
     sites: summary.sites,
-    paradox
+    paradox,
+    libraryTags: libraryTagsHook(manifest)
   };
 }
 
@@ -799,8 +883,10 @@ function listInstalled(userDataDir) {
           write: false,
           library: false,
           bookmarks: false,
-          downloads: false
+          downloads: false,
+          libraryTags: false
         },
+        libraryTags: null,
         enabled: false,
         installedAt: reg.installedAt || null,
         source: reg.source || null,
@@ -996,6 +1082,8 @@ module.exports = {
   stripCrxHeader,
   permissionSummary,
   paradoxPermissions,
+  matchPatternMatches,
+  libraryTagsHook,
   prepareInstall,
   commitPrepared,
   discardPrepared,

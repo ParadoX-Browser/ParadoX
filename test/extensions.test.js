@@ -248,7 +248,8 @@ test('paradox API permissions: required only, labelled for confirm', () => {
     write: false,
     library: false,
     bookmarks: false,
-    downloads: false
+    downloads: false,
+    libraryTags: false
   };
   assert.deepEqual(Ext.paradoxPermissions({ permissions: ['paradoxRead'] }), {
     ...none,

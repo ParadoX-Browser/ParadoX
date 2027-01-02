@@ -82,6 +82,8 @@ final class BrowserStore: ObservableObject {
     let vaultStore = VaultStore()
     let downloadManager = DownloadManager()
     let extensionStore = ExtensionStore()
+    /// 拡張向けイベント（events.poll 用、メモリ内のみ）。
+    let extensionEvents = ExtensionEventLog()
     let updateChecker = UpdateChecker()
 
     private var webViews: [UUID: WKWebView] = [:]
@@ -114,6 +116,15 @@ final class BrowserStore: ObservableObject {
             activeTabID = tab.id
             activeSectionByMode[activeMode] = section.id
         }
+        // 拡張のインストール／有効・無効の変更を、既存タブの
+        // WebView の document_start 注入へ反映します。
+        extensionStore.onInstalledChanged = { [weak self] in
+            guard let self else { return }
+            for webView in self.webViews.values {
+                self.extensionStore.refreshUserScripts(on: webView)
+            }
+        }
+        extensionEvents.isReady = true
     }
 
     // MARK: - 参照
@@ -186,6 +197,10 @@ final class BrowserStore: ObservableObject {
         configuration.applicationNameForUserAgent = "ParadoX/\(BrowserStore.displayVersion)"
 
         let webView = WKWebView(frame: .zero, configuration: configuration)
+        // document_start の content script を貼ります。以後の
+        // インストール／有効・無効の変更は onInstalledChanged で
+        // 貼り直されます（反映は次の読み込みから）。
+        extensionStore.refreshUserScripts(on: webView)
         webView.allowsBackForwardNavigationGestures = false
         let delegate = WebViewDelegate(store: self, tabID: tab.id)
         configuration.userContentController.add(
@@ -369,19 +384,37 @@ final class BrowserStore: ObservableObject {
     func goBack() {
         guard let tab = activeTab, tab.tree.canGoBack else { return }
         mutateTab(tab.id) { _ = $0.tree.goBack() }
+        emitTreeJumped(tabID: tab.id)
         loadCurrentNode(of: tab.id, direction: .back)
     }
 
     func goForward() {
         guard let tab = activeTab, tab.tree.canGoForward else { return }
         mutateTab(tab.id) { _ = $0.tree.goForward() }
+        emitTreeJumped(tabID: tab.id)
         loadCurrentNode(of: tab.id, direction: .forward)
     }
 
     func jump(toNode nodeID: UUID) {
         guard let tab = activeTab else { return }
         mutateTab(tab.id) { _ = $0.tree.jump(to: nodeID) }
+        emitTreeJumped(tabID: tab.id)
         loadCurrentNode(of: tab.id, direction: .other)
+    }
+
+    private func emitTreeJumped(tabID: UUID) {
+        guard let tab = tabs.first(where: { $0.id == tabID }),
+              let node = tab.tree.currentNode else { return }
+        emitExtensionEvent(
+            type: "tree.jumped", mode: tab.mode, tabID: tab.id,
+            payload: [
+                "tabId": tab.id.uuidString.lowercased(),
+                "nodeId": node.id.uuidString.lowercased(),
+                "parentId": node.parentID.map {
+                    $0.uuidString.lowercased()
+                } ?? NSNull(),
+                "title": node.title, "url": node.urlString,
+            ])
     }
 
     private func loadCurrentNode(of tabID: UUID,
@@ -476,8 +509,24 @@ final class BrowserStore: ObservableObject {
             $0.tree.recordNavigation(urlString: urlString, title: title)
         }
         chainUntilByTabID[tabID] = Date().addingTimeInterval(15)
-        if isNewNode, tab.mode == .normal {
-            recordHistory(urlString: urlString, title: title)
+        if isNewNode {
+            if tab.mode == .normal {
+                recordHistory(urlString: urlString, title: title)
+            }
+            if let updated = tabs.first(where: { $0.id == tabID }),
+               let node = updated.tree.currentNode {
+                emitExtensionEvent(
+                    type: "tree.nodeAdded", mode: tab.mode,
+                    tabID: tabID,
+                    payload: [
+                        "tabId": tabID.uuidString.lowercased(),
+                        "nodeId": node.id.uuidString.lowercased(),
+                        "parentId": node.parentID.map {
+                            $0.uuidString.lowercased()
+                        } ?? NSNull(),
+                        "title": node.title, "url": node.urlString,
+                    ])
+            }
         }
         save()
     }
@@ -577,6 +626,13 @@ final class BrowserStore: ObservableObject {
             open(urlString: urlString, in: tab)
         }
         save()
+        emitExtensionEvent(
+            type: "tab.created", mode: tab.mode, tabID: tab.id,
+            payload: [
+                "tabId": tab.id.uuidString.lowercased(),
+                "mode": tab.mode.extensionAPIName,
+                "sectionId": tab.sectionID.uuidString.lowercased(),
+            ])
         return tab
     }
 
@@ -607,6 +663,13 @@ final class BrowserStore: ObservableObject {
         discardWebView(tabID: tab.id)
         removeSnapshot(tabID: tab.id)
         tabs.removeAll { $0.id == tab.id }
+        emitExtensionEvent(
+            type: "tab.closed", mode: tab.mode, tabID: tab.id,
+            payload: [
+                "tabId": tab.id.uuidString.lowercased(),
+                "mode": tab.mode.extensionAPIName,
+                "sectionId": tab.sectionID.uuidString.lowercased(),
+            ])
         if wasActive {
             if let next = tabs(in: tab.mode, sectionID: tab.sectionID).last
                 ?? tabs(in: tab.mode).last ?? tabs.last {
@@ -625,7 +688,13 @@ final class BrowserStore: ObservableObject {
     }
 
     func switchMode(_ mode: BrowserMode) {
+        let from = activeMode
         activeMode = mode
+        if from != mode {
+            emitExtensionEvent(
+                type: "mode.switched", mode: mode, tabID: nil,
+                payload: ["from": from.extensionAPIName, "to": mode.extensionAPIName])
+        }
         if let lastID = lastActiveTabByMode[mode],
            let tab = tabs.first(where: { $0.id == lastID }) {
             selectTab(tab)
@@ -657,6 +726,12 @@ final class BrowserStore: ObservableObject {
         let section = BrowserSection(name: trimmed.isEmpty ? autoName : trimmed, mode: mode)
         sections.append(section)
         save()
+        emitExtensionEvent(
+            type: "section.created", mode: mode, tabID: nil,
+            payload: [
+                "sectionId": section.id.uuidString.lowercased(),
+                "name": section.name, "mode": mode.extensionAPIName,
+            ])
         return section
     }
 
@@ -667,9 +742,22 @@ final class BrowserStore: ObservableObject {
         for tab in tabs where tab.sectionID == section.id {
             discardWebView(tabID: tab.id)
             removeSnapshot(tabID: tab.id)
+            emitExtensionEvent(
+                type: "tab.closed", mode: tab.mode, tabID: tab.id,
+                payload: [
+                    "tabId": tab.id.uuidString.lowercased(),
+                    "mode": tab.mode.extensionAPIName,
+                    "sectionId": tab.sectionID.uuidString.lowercased(),
+                ])
         }
         tabs.removeAll { $0.sectionID == section.id }
         sections.removeAll { $0.id == section.id }
+        emitExtensionEvent(
+            type: "section.removed", mode: section.mode, tabID: nil,
+            payload: [
+                "sectionId": section.id.uuidString.lowercased(),
+                "name": section.name, "mode": section.mode.extensionAPIName,
+            ])
         if activeSectionByMode[section.mode] == section.id {
             activeSectionByMode[section.mode] = mainSection(for: section.mode).id
         }
@@ -685,14 +773,30 @@ final class BrowserStore: ObservableObject {
     func addBookmark(title: String, urlString: String) {
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let host = URL(string: urlString)?.host ?? urlString
-        bookmarks.append(Bookmark(title: trimmedTitle.isEmpty ? host : trimmedTitle,
-                                  urlString: urlString))
+        let bookmark = Bookmark(
+            title: trimmedTitle.isEmpty ? host : trimmedTitle,
+            urlString: urlString)
+        bookmarks.append(bookmark)
         save()
+        emitExtensionEvent(
+            type: "bookmark.added", mode: activeMode,
+            tabID: activeTabID,
+            payload: [
+                "id": bookmark.id.uuidString.lowercased(),
+                "title": bookmark.title, "url": bookmark.urlString,
+            ])
     }
 
     func deleteBookmark(_ bookmark: Bookmark) {
         bookmarks.removeAll { $0.id == bookmark.id }
         save()
+        emitExtensionEvent(
+            type: "bookmark.removed", mode: activeMode,
+            tabID: activeTabID,
+            payload: [
+                "id": bookmark.id.uuidString.lowercased(),
+                "title": bookmark.title, "url": bookmark.urlString,
+            ])
     }
 
     func isBookmarked(urlString: String) -> Bool {
@@ -724,11 +828,61 @@ final class BrowserStore: ObservableObject {
         let item = ArchivedPage(title: tab.title, urlString: url, memo: memo)
         archive.insert(item, at: 0)
         save()
+        emitExtensionEvent(
+            type: "library.saved", mode: tab.mode, tabID: tab.id,
+            payload: libraryItemJSON(item, mode: tab.mode))
+        collectLibraryTags(itemID: item.id, tab: tab)
         return item
     }
+
+    /// 書庫保存時のタグ取得です（paradox.library_tags 契約）。
+    /// 対象タブのページ文脈で拡張の js を実行し、返ったタグを
+    /// 整形してメモ末尾へ「#tag1 #tag2」行として追記します。
+    /// 保存自体は先に済ませ、タグは非同期で後から足します
+    /// （ページが応答しなくても保存が失われないように）。
+    private func collectLibraryTags(itemID: UUID, tab: BrowserTab) {
+        guard let urlString = tab.currentURLString,
+              let url = URL(string: urlString),
+              let webView = webViews[tab.id] else { return }
+        let scripts = extensionStore.libraryTagScripts(for: url)
+        guard !scripts.isEmpty else { return }
+        Task { @MainActor [weak self] in
+            var groups: [[String]] = []
+            for script in scripts {
+                // 契約形式 (function(){ <内容> })() の返り値を
+                // 受けます。Promise が返った場合は待ってから
+                // 整形します（同期返却でも同じ結果です）。
+                let value = try? await webView.callAsyncJavaScript(
+                    "return " + script.javaScript + ";",
+                    arguments: [:], in: nil, in: .page)
+                groups.append(ExtensionStore.normalizeLibraryTags(
+                    value.flatMap { $0 }))
+            }
+            guard let self else { return }
+            let tags = ExtensionStore.mergeLibraryTags(groups)
+            guard !tags.isEmpty,
+                  let index = self.archive.firstIndex(
+                      where: { $0.id == itemID }) else { return }
+            let line = tags.map { "#\($0)" }.joined(separator: " ")
+            let memo = self.archive[index].memo
+            self.archive[index].memo = memo.isEmpty
+                ? line : memo + "\n" + line
+            self.archive[index].updatedAt = Date()
+            self.save()
+            self.emitExtensionEvent(
+                type: "library.updated", mode: tab.mode, tabID: tab.id,
+                payload: self.libraryItemJSON(
+                    self.archive[index], mode: tab.mode))
+        }
+    }
     func addArchive(title: String, urlString: String, memo: String = "") {
-        archive.insert(ArchivedPage(title: title, urlString: urlString, memo: memo), at: 0)
+        let item = ArchivedPage(title: title, urlString: urlString, memo: memo)
+        archive.insert(item, at: 0)
         save()
+        emitExtensionEvent(
+            type: "library.saved", mode: activeMode,
+            tabID: activeTabID,
+            payload: libraryItemJSON(item, mode: activeMode))
     }
     func updateArchive(_ item: ArchivedPage, urlString: String, memo: String) {
         guard let i = archive.firstIndex(where: { $0.id == item.id }) else { return }
@@ -736,13 +890,24 @@ final class BrowserStore: ObservableObject {
         archive[i].memo = memo
         archive[i].updatedAt = Date()
         save()
+        emitExtensionEvent(
+            type: "library.updated", mode: activeMode,
+            tabID: activeTabID,
+            payload: libraryItemJSON(archive[i], mode: activeMode))
     }
     func updateArchiveMemo(_ item: ArchivedPage, memo: String) {
         guard let i = archive.firstIndex(where: { $0.id == item.id }) else { return }
         archive[i].memo = memo; archive[i].updatedAt = Date(); save()
+        emitExtensionEvent(
+            type: "library.updated", mode: activeMode,
+            tabID: activeTabID,
+            payload: libraryItemJSON(archive[i], mode: activeMode))
     }
     func deleteArchive(_ item: ArchivedPage) {
         archive.removeAll { $0.id == item.id }; save()
+        emitExtensionEvent(
+            type: "library.removed", mode: activeMode,
+            tabID: activeTabID, payload: libraryItemJSON(item))
     }
     func addHomeWidget(type: String, size: String = "1x1") {
         homeWidgets.append(HomeWidget(type: type, size: size)); save()
@@ -791,7 +956,16 @@ final class BrowserStore: ObservableObject {
     func renameSection(_ section: BrowserSection, name: String) {
         guard let i = sections.firstIndex(where: { $0.id == section.id }) else { return }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmed.isEmpty { sections[i].name = trimmed; save() }
+        if !trimmed.isEmpty {
+            sections[i].name = trimmed; save()
+            emitExtensionEvent(
+                type: "section.renamed", mode: sections[i].mode,
+                tabID: nil,
+                payload: [
+                    "sectionId": section.id.uuidString.lowercased(),
+                    "name": trimmed, "mode": sections[i].mode.extensionAPIName,
+                ])
+        }
     }
     func setCookieGroup(_ section: BrowserSection, groupID: UUID) {
         guard let i = sections.firstIndex(where: { $0.id == section.id }) else { return }

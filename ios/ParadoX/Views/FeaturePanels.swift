@@ -249,6 +249,7 @@ struct HubEntryCard: View {
 /// 拡張機能パネルです。インストール済みと Hub 一覧（カード＋詳細＋検索）。
 struct ExtensionsPanel: View {
     @Environment(\.panelPalette) private var palette
+    @EnvironmentObject private var store: BrowserStore
     @ObservedObject var extensions: ExtensionStore
     var onClose: () -> Void
     @State private var hubEntries: [HubEntry] = []
@@ -256,8 +257,8 @@ struct ExtensionsPanel: View {
     @State private var selected: HubEntry?
     @State private var message: String?
     @State private var busy = false
-    @State private var pageURL: URL?
-    @State private var pageReadAccess: URL?
+    @State private var pageRequest: ExtensionPageRequest?
+    @State private var pendingInstall: PreparedExtensionInstall?
 
     var body: some View {
         VStack(spacing: 12) {
@@ -275,8 +276,25 @@ struct ExtensionsPanel: View {
         }
         .padding(16)
         .task { await loadHub() }
-        .sheet(item: $pageURL) { url in
-            ExtensionPageView(fileURL: url, readAccessURL: pageReadAccess ?? url)
+        .sheet(item: $pageRequest) { request in
+            ExtensionPageView(
+                store: store, extensionID: request.extensionID,
+                fileURL: request.fileURL,
+                readAccessURL: request.readAccessURL,
+                openMode: request.openMode, openTabID: request.openTabID,
+                onClose: { pageRequest = nil })
+        }
+        .alert(
+            "拡張機能を追加",
+            isPresented: Binding(
+                get: { pendingInstall != nil },
+                set: { if !$0 { pendingInstall = nil } }),
+            presenting: pendingInstall
+        ) { prepared in
+            Button("追加") { confirmInstall(prepared) }
+            Button("やめる", role: .cancel) {}
+        } message: { prepared in
+            Text(confirmationText(prepared))
         }
     }
 
@@ -405,39 +423,131 @@ struct ExtensionsPanel: View {
         }
     }
 
+    /// zip 取得と検証まで済ませ、権限確認ダイアログを出します。
+    /// 実際のインストールは確認後に行います（Android 版と同じ流れ）。
     private func install(_ entry: HubEntry) async {
         busy = true
         defer { busy = false }
         do {
-            let prepared = try await extensions.prepareInstall(entry: entry)
-            let summary = ExtensionStore.permissionSummary(
-                manifest: prepared.manifest)
-            _ = summary
-            _ = try extensions.install(prepared: prepared)
-            message = "「\(entry.name)」を追加しました。"
+            pendingInstall = try await extensions.prepareInstall(
+                entry: entry)
         } catch {
             message = "追加できませんでした: \(error.localizedDescription)"
         }
+    }
+
+    private func confirmInstall(_ prepared: PreparedExtensionInstall) {
+        pendingInstall = nil
+        do {
+            _ = try extensions.install(prepared: prepared)
+            message = "「\(prepared.entry.name)」を追加しました。"
+        } catch {
+            message = "追加できませんでした: \(error.localizedDescription)"
+        }
+    }
+
+    /// 追加前確認の本文です（権限・対象サイト・未対応機能）。
+    private func confirmationText(
+        _ prepared: PreparedExtensionInstall) -> String {
+        let summary = prepared.summary
+        var lines: [String] = []
+        if !prepared.manifest.description.isEmpty {
+            lines.append(prepared.manifest.description)
+            lines.append("")
+        }
+        if !prepared.entry.auditVerified {
+            lines.append("⚠ 運営の監査を受けていません。ウイルス等が"
+                + "含まれる可能性があります。")
+            lines.append("")
+        }
+        lines.append("作者: \(prepared.entry.author)")
+        lines.append("バージョン: \(prepared.manifest.version)")
+        if !prepared.hashVerified {
+            lines.append("⚠ ハッシュ照合ができませんでした。")
+        }
+        lines.append("")
+        lines.append("権限:")
+        if summary.permissions.isEmpty {
+            lines.append("・なし")
+        } else {
+            lines.append(contentsOf: summary.permissions.map { "・\($0)" })
+        }
+        lines.append("")
+        lines.append("対象サイト:")
+        if summary.sites.isEmpty {
+            lines.append("・なし")
+        } else {
+            lines.append(contentsOf: summary.sites.map { "・\($0)" })
+        }
+        if !summary.warnings.isEmpty {
+            lines.append("")
+            lines.append("この端末では未対応の機能:")
+            lines.append(contentsOf: summary.warnings.map { "・\($0)" })
+            lines.append("未対応の機能に頼る部分は動きません。")
+        }
+        lines.append("")
+        lines.append("全モードで使えます。タブ・ツリーは開いた"
+            + "モードの範囲だけが見えます。")
+        return lines.joined(separator: "\n")
     }
 
     private func openPage(id: String, popup: Bool) {
         do {
             let page = popup ? try extensions.popupPage(id: id)
                              : try extensions.optionsPage(id: id)
-            pageReadAccess = page.readAccessURL
-            pageURL = page.fileURL
+            pageRequest = ExtensionPageRequest(
+                extensionID: id, fileURL: page.fileURL,
+                readAccessURL: page.readAccessURL,
+                openMode: store.activeMode, openTabID: store.activeTabID)
         } catch {
             message = "ページを開けませんでした。"
         }
     }
 }
 
-/// 拡張機能の popup／options ページ表示です。
+/// popup／options ページを開くための一式です。開いた時点の
+/// モードとタブを保持し、橋の判定範囲に使います。
+struct ExtensionPageRequest: Identifiable {
+    let id = UUID()
+    var extensionID: String
+    var fileURL: URL
+    var readAccessURL: URL
+    var openMode: BrowserMode
+    var openTabID: UUID?
+}
+
+/// 拡張機能の popup／options ページ表示です。window.paradox と
+/// chrome.storage.local の橋をページ読み込み前に注入します。
 struct ExtensionPageView: UIViewRepresentable {
+    let store: BrowserStore
+    let extensionID: String
     let fileURL: URL
     let readAccessURL: URL
+    let openMode: BrowserMode
+    let openTabID: UUID?
+    var onClose: () -> Void
+
+    final class Coordinator {
+        var handler: ExtensionBridgeHandler?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
     func makeUIView(context: Context) -> WKWebView {
-        let webView = WKWebView()
+        let configuration = WKWebViewConfiguration()
+        let handler = ExtensionBridgeHandler(
+            store: store, extensionID: extensionID,
+            openMode: openMode, openTabID: openTabID)
+        handler.onClose = onClose
+        context.coordinator.handler = handler
+        let controller = configuration.userContentController
+        controller.add(handler, name: "paradoxExtBridge")
+        controller.addUserScript(WKUserScript(
+            source: ExtensionBridgeScript.source,
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true, in: .page))
+        let webView = WKWebView(
+            frame: .zero, configuration: configuration)
         webView.loadFileURL(fileURL, allowingReadAccessTo: readAccessURL)
         return webView
     }

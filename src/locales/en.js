@@ -111,6 +111,8 @@
     'ParadoXのツリー移動・タブ・セクションの操作':
       'Move in the ParadoX tree; control tabs and sections',
     ParadoXの書庫の読み取り: 'Read the ParadoX library',
+    '書庫へ保存するとき、ページのタグを読み取る':
+      'Read the page tags when saving to the library',
     ParadoXのブックマークの読み取り: 'Read the ParadoX bookmarks',
     ParadoXのダウンロードの読み取り: 'Read the ParadoX downloads',
     'ParadoXを終了し、zipを展開して今のフォルダと入れ替えてください':

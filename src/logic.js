@@ -2245,6 +2245,61 @@ const EXT_EVENT_PERMISSIONS = {
 };
 const EXT_EVENT_QUEUE_MAX = 500;
 
+/* Library tag hook (paradoxLibraryTags): an extension's tag
+   extractor returns raw strings from the page; the browser
+   normalises them before they reach the memo, so a buggy or
+   hostile extractor cannot stuff the memo. Strings only,
+   trimmed, leading '#' stripped, inner whitespace collapsed
+   to '_' (a hashtag cannot contain a space, but dropping the
+   tag would lose it), duplicates removed case-insensitively
+   keeping the first spelling, at most 30 tags of at most 100
+   characters each. */
+const LIBRARY_TAGS_MAX = 30;
+const LIBRARY_TAG_MAX_CHARS = 100;
+
+function normalizeLibraryTags(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const value of raw) {
+    if (typeof value !== 'string') continue;
+    let tag = value.trim().replace(/^#+/, '').trim();
+    tag = tag.replace(/[\s　]+/g, '_');
+    /* Characters that would break the "#tag" line or smuggle
+       extra hashtags into the memo. */
+    tag = tag.replace(/[#<>"'`\\]/g, '');
+    if (tag.length > LIBRARY_TAG_MAX_CHARS) {
+      tag = tag.slice(0, LIBRARY_TAG_MAX_CHARS);
+    }
+    if (!tag || tag === '_') continue;
+    const key = tag.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(tag);
+    if (out.length >= LIBRARY_TAGS_MAX) break;
+  }
+  return out;
+}
+
+/* Append "#tag1 #tag2" as a new last line of the memo.
+   The existing memo is kept verbatim; tags already present
+   as hashtags anywhere in it are not repeated. With nothing
+   new to add the memo comes back unchanged. */
+function appendTagsToMemo(memo, rawTags) {
+  const base = typeof memo === 'string' ? memo : '';
+  const existing = new Set();
+  for (const m of base.matchAll(/#([^\s#]+)/g)) {
+    existing.add(m[1].toLowerCase());
+  }
+  const fresh = normalizeLibraryTags(rawTags).filter(
+    (t) => !existing.has(t.toLowerCase())
+  );
+  if (!fresh.length) return base;
+  const line = fresh.map((t) => '#' + t).join(' ');
+  if (!base) return line;
+  return base.endsWith('\n') ? base + line : base + '\n' + line;
+}
+
 /* Append to the ring buffer, dropping the oldest events. */
 function pushExtEvent(queue, event, max) {
   queue.push(event);
@@ -2415,7 +2470,11 @@ const ParadoxLogic = {
   EXT_EVENT_PERMISSIONS,
   EXT_EVENT_QUEUE_MAX,
   pushExtEvent,
-  filterExtEvents
+  filterExtEvents,
+  LIBRARY_TAGS_MAX,
+  LIBRARY_TAG_MAX_CHARS,
+  normalizeLibraryTags,
+  appendTagsToMemo
 };
 
 if (typeof module !== 'undefined' && module.exports) {

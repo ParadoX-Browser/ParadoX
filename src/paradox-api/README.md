@@ -113,9 +113,79 @@ Chrome拡張機能からParadoX固有の情報と操作に触れるAPI。
 | `paradoxLibrary` | ParadoXの書庫の読み取り | `library.list`、`library.*` イベント |
 | `paradoxBookmarks` | ParadoXのブックマークの読み取り | `bookmark.*` イベント |
 | `paradoxDownloads` | ParadoXのダウンロードの読み取り | `download.*` イベント |
+| `paradoxLibraryTags` | 書庫へ保存するとき、ページのタグを読み取る | 書庫タグフック（下記）。`window.paradox` のメソッドは増えない |
 
 領域は分離している。`paradoxRead` / `paradoxWrite` では書庫・
 ブックマーク・ダウンロードは読めず、逆も同じ。
+
+### 書庫タグフック（paradoxLibraryTags）
+
+書庫へ保存するとき、ページに付いたタグをメモへ自動で
+入れるためのフック。拡張は抽出スクリプトを宣言するだけ
+で、本体が保存の瞬間に実行する。サンプルは
+`samples/paradox-otapix/`（OtaPix）。
+
+manifestの宣言:
+
+```json
+{
+  "permissions": ["paradoxLibraryTags"],
+  "host_permissions": ["<all_urls>"],
+  "paradox": {
+    "library_tags": {
+      "matches": ["<all_urls>"],
+      "js": "tags.js"
+    }
+  }
+}
+```
+
+- `permissions` に `paradoxLibraryTags` が必須。
+  `optional_permissions` では有効にならない（他の
+  ParadoX権限と同じ）。確認画面には権限ラベルと、
+  `matches` の各パターンが対象サイトとして表示される
+  （`<all_urls>` は「すべてのサイト」）。
+- `paradox.library_tags.matches` はChromeのmatch
+  patternの配列（`<all_urls>`、`https://*.example.com/*`
+  等。schemeの `*` はhttp/https、hostの `*.example.com`
+  はexample.com自身と全サブドメイン、pathは `*` を
+  任意文字列とするglobでパス＋クエリに当てる）。
+  空配列・不正な宣言はフック無しとして扱う。
+- `paradox.library_tags.js` は拡張フォルダ内の相対
+  パス（`.js`、フォルダ外へ出るパスは無効）。
+
+実行と結果:
+
+- 本体は書庫保存ダイアログを開くとき、対象タブのURLに
+  `matches` のどれかが一致し、有効で
+  `paradoxLibraryTags` を持つ全拡張の `js` ファイルを、
+  そのタブのページ文脈で
+  `(function(){ <ファイル内容> })()` の形で実行する。
+  ファイルはタグ文字列の配列を `return` する。
+  ページを開いただけでは実行されない。
+- タイムアウト（PC版は3秒）・例外・配列でない戻り値は
+  その拡張分を空として扱い、保存を止めない。
+- 全拡張分を合わせて本体が整形する: 文字列のみ、
+  前後の空白除去、先頭の `#` 除去、空白は `_` に置換、
+  大文字小文字を区別しない重複除去（先勝ち）、
+  最大30件・各100文字。
+- 整形済みタグはメモ末尾へ `#tag1 #tag2` の1行として
+  追記した形で保存ダイアログのメモ欄へ事前入力される。
+  既存メモは保持し、既に同じタグがメモにあれば
+  重複させない。利用者が見て編集でき、保存を
+  キャンセルすれば何も残らない。
+- モード境界: 書庫自体が全モード共通リストのため、
+  シークレット／一時タブからの保存でも同じく動く。
+  抽出はそのタブのページ文脈で行い、結果はメモ欄への
+  事前入力だけに使う。
+
+他OS（Android/iOS）で実装する場合も、宣言の形・
+match patternの意味・整形規則・「保存ダイアログの
+メモ欄へ事前入力し、利用者が編集できる」形を
+揃えること。抽出ファイルはプラットフォーム共通に
+使えるよう、ページ文脈の `document` / `location`
+だけに依存させる（`chrome.*` や `window.paradox` は
+使わない）。
 
 ### モード境界
 
@@ -208,4 +278,6 @@ const { events, cursor } = await window.paradox.events.poll({
 サンプル拡張機能: `samples/paradox-tree-sample/`
 （ツリー表示＋クリック移動）、
 `samples/paradox-discord-archive/`
-（書庫→キーワード抽出→Discord、確認して送る）。
+（書庫→キーワード抽出→Discord、確認して送る）、
+`samples/paradox-otapix/`
+（書庫タグフックでページのタグをメモへコピー）。
