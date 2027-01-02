@@ -19,6 +19,14 @@ struct MenuView: View {
                 }
                 tile(systemImage: "doc.text.magnifyingglass",
                      title: "ページ内検索") { onSelect(.findInPage) }
+            }
+            // ツール類（翻訳・ズーム・ページ内検索）と
+            // 設定類（設定・テーマ以降）の区切りです。
+            Rectangle()
+                .fill(palette.text.opacity(0.3))
+                .frame(height: 1)
+                .padding(.horizontal, 4)
+            SlideInPanelTileGrid {
                 tile(systemImage: "gearshape", title: "設定") {
                     onSelect(.settings)
                 }
