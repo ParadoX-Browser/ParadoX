@@ -587,6 +587,13 @@ final class BrowserStore: ObservableObject {
         archive.insert(ArchivedPage(title: title, urlString: urlString, memo: memo), at: 0)
         save()
     }
+    func updateArchive(_ item: ArchivedPage, urlString: String, memo: String) {
+        guard let i = archive.firstIndex(where: { $0.id == item.id }) else { return }
+        archive[i].urlString = urlString
+        archive[i].memo = memo
+        archive[i].updatedAt = Date()
+        save()
+    }
     func updateArchiveMemo(_ item: ArchivedPage, memo: String) {
         guard let i = archive.firstIndex(where: { $0.id == item.id }) else { return }
         archive[i].memo = memo; archive[i].updatedAt = Date(); save()

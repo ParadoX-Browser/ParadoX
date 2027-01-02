@@ -553,3 +553,56 @@ struct WidgetPickerPanel: View {
         }
     }
 }
+
+
+/// 書庫項目の編集画面です。リンクとメモを変更できます。
+struct ArchiveEditView: View {
+    @EnvironmentObject private var store: BrowserStore
+    @Environment(\.dismiss) private var dismiss
+    let item: ArchivedPage
+    @State private var urlString = ""
+    @State private var memo = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("タイトル") {
+                    Text(item.title)
+                }
+                Section("リンク") {
+                    TextField("URL", text: $urlString)
+                        .keyboardType(.URL)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                }
+                Section("メモ") {
+                    TextField("メモ", text: $memo, axis: .vertical)
+                        .lineLimit(3...6)
+                }
+            }
+            .navigationTitle("書庫を編集")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("キャンセル") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") {
+                        let resolved = AddressInput.resolve(urlString)?
+                            .absoluteString ?? urlString
+                        store.updateArchive(item, urlString: resolved,
+                                            memo: memo)
+                        dismiss()
+                    }
+                    .disabled(urlString.trimmingCharacters(
+                        in: .whitespaces).isEmpty)
+                }
+            }
+            .onAppear {
+                urlString = item.urlString
+                memo = item.memo
+            }
+        }
+        .presentationDetents([.medium])
+    }
+}

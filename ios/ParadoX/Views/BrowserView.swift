@@ -17,8 +17,8 @@ struct BrowserView: View {
     @State private var showingModePopup = false
     @State private var showingTabButtonPopup = false
     @State private var collapsingTabID: UUID?
-    @State private var archiveMemo = ""
-    @State private var showingArchiveMemo = false
+    @State private var lastArchived: ArchivedPage?
+    @State private var editingArchive: ArchivedPage?
     @State private var findText = ""
     @State private var showingFind = false
     @State private var showingBookmarkBar = false
@@ -76,6 +76,9 @@ struct BrowserView: View {
             if store.pendingClosedTab != nil {
                 undoBar
             }
+            if let lastArchived {
+                archiveToast(lastArchived)
+            }
             if let toast {
                 VStack {
                     Spacer()
@@ -94,7 +97,7 @@ struct BrowserView: View {
             if showingBookmarkBar {
                 BookmarkBarView(
                     onClose: { showingBookmarkBar = false },
-                    onArchive: { archiveMemo = ""; showingArchiveMemo = true },
+                    onArchive: { archiveNow() },
                     onScreenshot: { takeScreenshot() },
                     onZoom: { openZoomPanel() })
                     .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -174,17 +177,9 @@ struct BrowserView: View {
         } message: {
             Text(store.pendingCredential?.origin ?? "")
         }
-        .alert("書庫へ追加", isPresented: $showingArchiveMemo) {
-            TextField("メモ", text: $archiveMemo)
-            Button("追加") {
-                if store.archiveCurrent(memo: archiveMemo) != nil {
-                    showToast("書庫へ追加しました")
-                } else {
-                    showToast("追加できるページがありません")
-                }
-                archiveMemo = ""
-            }
-            Button("やめる", role: .cancel) { archiveMemo = "" }
+        .sheet(item: $editingArchive) { item in
+            ArchiveEditView(item: item)
+                .environmentObject(store)
         }
         .onChange(of: store.activeTabID) { _, _ in syncAddressText() }
         .onChange(of: store.activeTab?.currentURLString) { _, _ in
@@ -698,8 +693,7 @@ struct BrowserView: View {
         case .bookmark:
             showingBookmarkBar = true
         case .archiveCurrent:
-            archiveMemo = ""
-            showingArchiveMemo = true
+            archiveNow()
         case .sections:
             showingSections = true
         case .sync:
@@ -719,6 +713,44 @@ struct BrowserView: View {
         }
     }
 
+    /// 確認なしで即座に書庫へ追加し、下に通知を出します。
+    /// 「編集」からリンクとメモを変更できます。
+    private func archiveNow() {
+        guard let item = store.archiveCurrent() else {
+            showToast("追加できるページがありません")
+            return
+        }
+        withAnimation(.easeInOut(duration: 0.1)) {
+            lastArchived = item
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+            if lastArchived?.id == item.id {
+                withAnimation(.easeInOut(duration: 0.1)) {
+                    lastArchived = nil
+                }
+            }
+        }
+    }
+
+    private func archiveToast(_ item: ArchivedPage) -> some View {
+        VStack {
+            Spacer()
+            HStack(spacing: 12) {
+                Text("書庫に追加しました！").font(.subheadline)
+                Button("編集") {
+                    editingArchive = item
+                    lastArchived = nil
+                }
+                .font(.subheadline.bold())
+            }
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            .background(.regularMaterial, in: Capsule())
+            .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
+            .padding(.bottom, 84)
+        }
+        .transition(.opacity)
+    }
+
     private func handleCross(_ direction: CrossGestureDirection) {
         switch direction {
         case .up:
@@ -727,8 +759,7 @@ struct BrowserView: View {
         case .down:
             collapseActiveTab()
         case .left:
-            archiveMemo = ""
-            showingArchiveMemo = true
+            archiveNow()
         case .right:
             showingBookmarkBar = true
         case .center:
