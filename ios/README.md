@@ -159,11 +159,20 @@ Secrets が欠けている場合は、不足している名前をエラーで示
    （`jp.paradoxbrowser.paradox`）、チーム情報を求められます。
    あわせて `com.apple.developer.browser.app-installation`
    （ホーム画面への追加）も同じフォームで申請できます。
+   パスキー用に `com.apple.developer.web-browser.public-key-credential`
+   （任意のサイトのパスキー／セキュリティキー）も申請してください。
+   これが無い間、WKWebView で使えるパスキーはアプリと関連付けた
+   自社ドメイン分だけに限られ、Google 等の他社ドメインでは
+   本人確認に失敗します。Associated Domains に google.com を
+   書いても、Google 側の関連付けファイルが無いため解決しません。
+   承認までは、Google のパスキー画面で代替手段への案内を表示します。
 2. Appleの審査で、ブラウザとしての機能要件
    （直接遷移して期待どおりのWebコンテンツを表示すること等）を
    確認されます。TestFlight配布中のビルドで要件を満たしていることが
    前提です。
 3. 承認されたら、App ID にエンタイトルメントが付きます。
+   片方だけ承認された場合は、未承認のキーを
+   `ParadoX.entitlements` から外してから署名してください。
    その後こちらで `project.yml` の ParadoX ターゲットに
    `CODE_SIGN_ENTITLEMENTS: ParadoX/ParadoX.entitlements` を追加し、
    新しいビルドを TestFlight へ出します。

@@ -49,6 +49,10 @@ struct BrowserView: View {
                         .progressViewStyle(.linear)
                         .tint(.white)
                 }
+                if store.passkeyGuidanceTabID == store.activeTabID,
+                   let tabID = store.activeTabID {
+                    passkeyGuidance(tabID: tabID)
+                }
                 content
                     .offset(x: edgeSwipeOffset)
                     .shadow(color: .black.opacity(
@@ -730,6 +734,33 @@ struct BrowserView: View {
                 }
             }
         }
+    }
+
+    private func passkeyGuidance(tabID: UUID) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "key.slash")
+                .foregroundStyle(.orange)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("このブラウザではパスキーを使えません")
+                    .font(.subheadline.bold())
+                Text("Appleのブラウザ用許可が下りるまでは、「別の方法を試す」からパスワードや確認コードでログインしてください。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            Button("別の方法") {
+                store.chooseAnotherGoogleSignInMethod(tabID: tabID)
+            }
+            .font(.subheadline.bold())
+            Button {
+                store.dismissPasskeyGuidance()
+            } label: {
+                Image(systemName: "xmark")
+            }
+            .accessibilityLabel("案内を閉じる")
+        }
+        .padding(12)
+        .background(.regularMaterial)
     }
 
     private func archiveToast(_ item: ArchivedPage) -> some View {

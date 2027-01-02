@@ -98,6 +98,32 @@ final class WebViewDelegate: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        // Google のパスキー画面では、WKWebView の制限で失敗する前に
+        // 代替手段への案内を出します。本文は判定だけに使い、保存しません。
+        if webView.url?.host?.lowercased() == "accounts.google.com" {
+            let pageURL = webView.url
+            // SPA の描画が遅れる場合に備え、少し待ってもう一度見ます。
+            for delay in [0.0, 0.8] {
+                DispatchQueue.main.asyncAfter(
+                    deadline: .now() + delay) { [weak store, weak webView] in
+                    guard let webView, webView.url == pageURL else { return }
+                    webView.evaluateJavaScript(
+                        "document.body ? document.body.innerText.slice(0, 4000) : ''"
+                    ) { result, _ in
+                        let text = result as? String ?? ""
+                        Task { @MainActor [weak store] in
+                            store?.updatePasskeyGuidance(
+                                tabID: tabID, url: pageURL, pageText: text)
+                        }
+                    }
+                }
+            }
+        } else {
+            Task { @MainActor [weak store, tabID] in
+                store?.updatePasskeyGuidance(
+                    tabID: tabID, url: webView.url, pageText: "")
+            }
+        }
         webView.evaluateJavaScript("""
         (()=>{if(window.__paradoxPwHook)return;window.__paradoxPwHook=1;
         document.addEventListener('submit',e=>{try{

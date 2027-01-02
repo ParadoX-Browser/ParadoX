@@ -64,12 +64,24 @@
     }
   }
 
+  function updateToggleVisibility(hasCandidate) {
+    if (!toggleButton) return;
+    /* ゲーム領域が無いページでは、ページのボタンに被らないよう
+       切替ボタンを出しません。 */
+    toggleButton.style.display = hasCandidate ? '' : 'none';
+  }
+
   function applyFit() {
+    const candidate = lib.pickCandidate(collectCandidates());
+    const hasCandidate = !!candidate && !(
+      inIframe &&
+      candidate.area < window.innerWidth * window.innerHeight * 0.5
+    );
+    updateToggleVisibility(hasCandidate && !document.fullscreenElement);
     if (!enabled || document.fullscreenElement) {
       restore();
       return;
     }
-    const candidate = lib.pickCandidate(collectCandidates());
     if (!candidate) {
       restore();
       return;
@@ -139,7 +151,7 @@
     toggleButton.style.cssText =
       'position:fixed;right:12px;bottom:76px;z-index:2147483647;' +
       'padding:6px 10px;border-radius:999px;border:1px solid rgba(0,0,0,.25);' +
-      'background:rgba(255,255,255,.88);color:#111;font-size:12px;';
+      'background:rgba(255,255,255,.88);color:#111;font-size:12px;display:none;';
     const render = () => {
       toggleButton.textContent =
         '画面フィット: ' + (enabled ? 'ON' : 'OFF');
@@ -154,6 +166,7 @@
     });
     document.body.appendChild(toggleButton);
     render();
+    applyFit();
   }
 
   if (hasStorage) {

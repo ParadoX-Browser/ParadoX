@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  デフォルトブラウザ用エンタイトルメント（承認後に有効化します）。
+  ブラウザ用エンタイトルメント（承認後に有効化します）。
 
-  com.apple.developer.web-browser はAppleの承認が必要な管理エンタイトルメントです。
+  com.apple.developer.web-browser（デフォルトブラウザ候補）と
+  com.apple.developer.web-browser.public-key-credential（任意の
+  サイトのパスキー／セキュリティキー）は、どちらもAppleの承認が
+  必要な管理エンタイトルメントです。片方だけ承認された場合は、
+  未承認の方のキーをこのファイルから外してから署名してください。
   承認前に署名へ含めると、プロビジョニングプロファイルと合わず署名で落ちます。
   そのため現時点では project.yml から参照していません。
 
@@ -16,6 +20,8 @@
 <plist version="1.0">
 <dict>
 	<key>com.apple.developer.web-browser</key>
+	<true/>
+	<key>com.apple.developer.web-browser.public-key-credential</key>
 	<true/>
 </dict>
 </plist>

@@ -30,6 +30,10 @@ final class BrowserStore: ObservableObject {
     var historyClearedAtMs: Int64 = 0
     /// ログイン保存の提案待ちです（通常モードのみ）。
     @Published var pendingCredential: (origin: String, username: String, password: String)?
+    /// Google のパスキー本人確認画面を表示中のタブです。
+    /// WKWebView では、ブラウザ用エンタイトルメントが承認されるまで
+    /// 他社ドメインのパスキーを使えないため、代替手段への案内を出します。
+    @Published var passkeyGuidanceTabID: UUID?
     @Published var activeTabID: UUID?
     @Published var activeMode: BrowserMode = .normal
     @Published var activeSectionByMode: [BrowserMode: UUID] = [:]
@@ -197,6 +201,36 @@ final class BrowserStore: ObservableObject {
         let section = mainSection(for: .normal)
         newTab(mode: .normal, sectionID: section.id,
                urlString: url.absoluteString)
+    }
+
+    /// Google のパスキー画面かどうかをページ文言で判定します。
+    /// 認証情報そのものには触れず、案内表示だけを行います。
+    func updatePasskeyGuidance(tabID: UUID, url: URL?, pageText: String) {
+        let isGoogle = url?.host?.lowercased() == "accounts.google.com"
+        let isPasskeyChallenge = pageText.contains("パスキーを使って本人確認")
+            || pageText.contains("Verify it's you with a passkey")
+            || pageText.contains("Use your passkey to verify")
+        if isGoogle && isPasskeyChallenge {
+            passkeyGuidanceTabID = tabID
+        } else if passkeyGuidanceTabID == tabID {
+            passkeyGuidanceTabID = nil
+        }
+    }
+
+    func dismissPasskeyGuidance() {
+        passkeyGuidanceTabID = nil
+    }
+
+    /// Google 画面の「別の方法を試す」を利用者の操作で押します。
+    func chooseAnotherGoogleSignInMethod(tabID: UUID) {
+        guard let webView = webViews[tabID] else { return }
+        passkeyGuidanceTabID = nil
+        webView.evaluateJavaScript("""
+        (()=>{const labels=['別の方法を試す','Try another way'];
+        const els=[...document.querySelectorAll('a,button,[role=button]')];
+        const el=els.find(e=>labels.includes((e.innerText||e.textContent||'').trim()));
+        if(el){el.click();return true;}return false;})()
+        """)
     }
 
     func completeTutorial() {
