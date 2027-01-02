@@ -38,6 +38,7 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         UIRequiresFullScreen: false
         ITSAppUsesNonExemptEncryption: false
+        NSFaceIDUsageDescription: パスワード保管庫を開くためにFace IDを使います。
     settings:
       base:
         # 仮置きの Bundle ID です。TestFlight 提出前に、父親の
