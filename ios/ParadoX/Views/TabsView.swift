@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// カード型タブ一覧です。iOS 標準の表示機能（contextMenu 等）は使わず、
 /// 長押しドラッグで並び替え・セクション変更・左右端でモード変更が
@@ -47,6 +48,10 @@ struct TabsView: View {
         .onAppear {
             mode = store.activeMode
             expandedSectionIDs = [store.activeSection(for: mode).id]
+            // カードはページ画面が主役なので、今のタブを撮り直し、
+            // 通常モードの保存済みスナップショットも読み込みます。
+            store.captureActiveTabSnapshot()
+            store.loadPersistedSnapshots()
         }
         .onChange(of: mode) { _, newMode in
             expandedSectionIDs = [store.activeSection(for: newMode).id]
@@ -176,49 +181,58 @@ struct TabsView: View {
         }
     }
 
+    /// カードは文字ではなくページ画面（スナップショット）が主役で、
+    /// タイトルは下部に小さく添えます。
     private func tabCard(_ tab: BrowserTab) -> some View {
         let isActive = tab.id == store.activeTabID
         let isDragging = draggingTabID == tab.id
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 4) {
-                Image(systemName: tab.mode.symbolName)
-                    .font(.caption2).foregroundStyle(palette.muted)
-                Text(store.section(id: tab.sectionID)?.name ?? "")
-                    .font(.caption2).foregroundStyle(palette.muted).lineLimit(1)
-                Spacer()
+        return VStack(spacing: 0) {
+            ZStack(alignment: .topTrailing) {
+                snapshotArea(tab)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 112)
+                    .clipped()
+                if tab.mode == .temporary, let expiresAt = tab.expiresAt {
+                    Text("期限: \(expiresAt.formatted(date: .abbreviated, time: .shortened))")
+                        .font(.caption2.bold())
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(.orange.opacity(0.85), in: Capsule())
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                        .padding(6)
+                }
                 Button {
                     withAnimation(.easeInOut(duration: 0.1)) {
                         store.closeTabWithUndo(tab)
                     }
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.body).foregroundStyle(palette.muted)
+                        .font(.body)
+                        .foregroundStyle(.white, .black.opacity(0.45))
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
-                .padding(.vertical, -12).padding(.trailing, -12)
                 .buttonStyle(.plain)
                 .accessibilityLabel("タブを閉じる")
             }
-            Text(tab.title)
-                .font(.footnote.weight(isActive ? .bold : .semibold))
-                .lineLimit(3)
-            Text(tab.currentURLString ?? "ホーム")
-                .font(.caption2).foregroundStyle(palette.muted).lineLimit(1)
-            if tab.mode == .temporary, let expiresAt = tab.expiresAt {
-                Text("期限: \(expiresAt.formatted(date: .abbreviated, time: .shortened))")
-                    .font(.caption2).foregroundStyle(.orange)
+            HStack(spacing: 4) {
+                TabFavicon(tab: tab)
+                Text(tab.title)
+                    .font(.caption.weight(isActive ? .bold : .semibold))
+                    .foregroundStyle(palette.text)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
+            .padding(.horizontal, 6)
+            .frame(height: 26)
+            .background(isActive ? store.colorTheme.accent.opacity(0.35)
+                                 : palette.tileBackground)
         }
-        .padding(8)
-        .frame(height: 112)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(isActive ? store.colorTheme.accent.opacity(0.35)
-                             : palette.tileBackground,
-                    in: RoundedRectangle(cornerRadius: 6))
+        .clipShape(RoundedRectangle(cornerRadius: 6))
         .overlay(RoundedRectangle(cornerRadius: 6)
-            .stroke(isActive ? store.colorTheme.accent : .clear, lineWidth: 2))
+            .stroke(isActive ? store.colorTheme.accent
+                             : palette.muted.opacity(0.35),
+                    lineWidth: isActive ? 2 : 1))
         .scaleEffect(isDragging ? 1.05 : 1)
         .offset(isDragging ? dragOffset : .zero)
         .zIndex(isDragging ? 2 : 0)
@@ -229,6 +243,42 @@ struct TabsView: View {
             onClose()
         }
         .gesture(longPressDrag(tab))
+    }
+
+    /// カード上部の画面表示です。スナップショットがあればそれを、
+    /// ホームタブはロゴ、無ければ favicon＋ホスト名で代替します。
+    @ViewBuilder
+    private func snapshotArea(_ tab: BrowserTab) -> some View {
+        if tab.isHome {
+            ZStack {
+                AuroraBackground(theme: store.colorTheme,
+                                 dimmed: tab.mode == .secret)
+                VStack(spacing: 4) {
+                    Image("Logo")
+                        .resizable().scaledToFit()
+                        .frame(width: 44, height: 44)
+                    ParadoXWordmark(theme: store.colorTheme, fontSize: 16)
+                }
+            }
+        } else if let snapshot = store.tabSnapshots[tab.id] {
+            Image(uiImage: snapshot)
+                .resizable()
+                .scaledToFill()
+        } else {
+            ZStack {
+                palette.tileBackground
+                VStack(spacing: 6) {
+                    TabFavicon(tab: tab, size: 36)
+                    Text(tab.currentURLString.flatMap {
+                        URL(string: $0)?.host
+                    } ?? tab.title)
+                        .font(.caption2)
+                        .foregroundStyle(palette.muted)
+                        .lineLimit(1)
+                        .padding(.horizontal, 6)
+                }
+            }
+        }
     }
 
     /// 長押しで持ち上げ、そのままドラッグします。
@@ -264,7 +314,7 @@ struct TabsView: View {
                 }
                 if abs(t.height) > 60 {
                     // 上下ドラッグで並び替え（横3列なので1行分＝3件刻み）。
-                    let steps = Int((t.height / 120).rounded()) * 3
+                    let steps = Int((t.height / 146).rounded()) * 3
                     if let current = store.tabs.firstIndex(where: { $0.id == tab.id }) {
                         withAnimation(.easeInOut(duration: 0.1)) {
                             store.moveTab(tab.id, toIndex: current + steps)
@@ -347,11 +397,46 @@ struct TabsView: View {
                 Text("新しいタブ").font(.caption)
             }
             .foregroundStyle(palette.text)
-            .frame(height: 112)
+            .frame(height: 138)
             .frame(maxWidth: .infinity)
             .background(palette.tileBackground,
                         in: RoundedRectangle(cornerRadius: 6))
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// タブの favicon です。取れなければ頭文字で代替します。
+private struct TabFavicon: View {
+    let tab: BrowserTab
+    var size: CGFloat = 14
+    @State private var favicon: UIImage?
+
+    private var host: String? {
+        tab.currentURLString.flatMap { URL(string: $0)?.host }
+    }
+
+    var body: some View {
+        Group {
+            if let favicon {
+                Image(uiImage: favicon)
+                    .resizable()
+                    .clipShape(RoundedRectangle(cornerRadius: size * 0.25))
+            } else {
+                Text(String(tab.title.prefix(1)))
+                    .font(.system(size: size * 0.7, weight: .bold))
+                    .foregroundStyle(.white)
+                    .background(Color.gray.opacity(0.6),
+                                in: RoundedRectangle(
+                                    cornerRadius: size * 0.25))
+            }
+        }
+        .frame(width: size, height: size)
+        .task(id: host) {
+            guard let host else { return }
+            favicon = await FaviconLoader.shared.image(
+                forHost: host,
+                allowFetch: tab.mode.keepsPersistentTraces)
+        }
     }
 }

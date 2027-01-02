@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import WebKit
 
 /// アプリ全体の状態（タブ・セクション・ブックマーク・履歴・設定）を持つ中心です。
@@ -36,6 +37,11 @@ final class BrowserStore: ObservableObject {
     @Published var appearance: AppearanceChoice = .system
     @Published var agreedTermsVersion: Int = 0
     @Published var loadingTabIDs: Set<UUID> = []
+    /// タブ一覧カード用のページ画面スナップショットです。
+    /// シークレット／一時モードはメモリ内のみで保存しません。
+    /// 通常モードだけキャッシュフォルダへ保存し、再起動後も出します。
+    @Published var tabSnapshots: [UUID: UIImage] = [:]
+    private var capturingSnapshotTabIDs: Set<UUID> = []
     /// 実践形式チュートリアルを終えた（またはスキップした）かどうか。
     @Published var tutorialCompleted = false
     /// メニューからチュートリアル再表示が求められた合図です。
@@ -183,6 +189,103 @@ final class BrowserStore: ObservableObject {
         chainUntilByTabID.removeValue(forKey: tabID)
         restoreAttemptedTabIDs.remove(tabID)
         loadingTabIDs.remove(tabID)
+    }
+
+    // MARK: - タブのスナップショット
+
+    private var snapshotDirectory: URL? {
+        FileManager.default.urls(for: .cachesDirectory,
+                                 in: .userDomainMask).first?
+            .appendingPathComponent("tab-snapshots", isDirectory: true)
+    }
+
+    private func snapshotFileURL(tabID: UUID) -> URL? {
+        snapshotDirectory?.appendingPathComponent(
+            "\(tabID.uuidString.lowercased()).jpg")
+    }
+
+    /// ページ画面を撮って保持します。読み込み完了直後は描画が
+    /// 追いついていないことがあるため、少し待ってから撮れます。
+    func captureSnapshot(tabID: UUID, after delay: TimeInterval = 0) {
+        if delay > 0 {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(
+                    nanoseconds: UInt64(delay * 1_000_000_000))
+                self?.captureSnapshot(tabID: tabID)
+            }
+            return
+        }
+        guard !capturingSnapshotTabIDs.contains(tabID),
+              let tab = tabs.first(where: { $0.id == tabID }),
+              !tab.isHome,
+              let webView = webViews[tabID],
+              webView.bounds.width > 10, webView.bounds.height > 10,
+              webView.url != nil else { return }
+        capturingSnapshotTabIDs.insert(tabID)
+        let configuration = WKSnapshotConfiguration()
+        configuration.rect = webView.bounds
+        configuration.snapshotWidth = 360
+        configuration.afterScreenUpdates = true
+        webView.takeSnapshot(with: configuration) { [weak self] image, _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.capturingSnapshotTabIDs.remove(tabID)
+                guard let image,
+                      let current = self.tabs.first(
+                        where: { $0.id == tabID }),
+                      !current.isHome else { return }
+                self.tabSnapshots[tabID] = image
+                // 保存するのは通常モードだけです。シークレット／
+                // 一時モードはメモリ内のみで、再起動で消えます。
+                if current.mode == .normal {
+                    self.saveSnapshotToDisk(image, tabID: tabID)
+                } else {
+                    self.removeSnapshotFromDisk(tabID: tabID)
+                }
+            }
+        }
+    }
+
+    /// 今開いているタブの画面を撮ります（タブ一覧を開くとき等）。
+    func captureActiveTabSnapshot() {
+        guard let activeTabID else { return }
+        captureSnapshot(tabID: activeTabID)
+    }
+
+    /// 通常モードの保存済みスナップショットを読み込みます。
+    func loadPersistedSnapshots() {
+        for tab in tabs where tab.mode == .normal && !tab.isHome
+            && tabSnapshots[tab.id] == nil {
+            guard let url = snapshotFileURL(tabID: tab.id),
+                  let image = UIImage(contentsOfFile: url.path)
+            else { continue }
+            tabSnapshots[tab.id] = image
+        }
+    }
+
+    private func saveSnapshotToDisk(_ image: UIImage, tabID: UUID) {
+        guard let directory = snapshotDirectory,
+              let url = snapshotFileURL(tabID: tabID),
+              let data = image.jpegData(compressionQuality: 0.7)
+        else { return }
+        Task.detached(priority: .utility) {
+            try? FileManager.default.createDirectory(
+                at: directory, withIntermediateDirectories: true)
+            try? data.write(to: url, options: .atomic)
+        }
+    }
+
+    private func removeSnapshotFromDisk(tabID: UUID) {
+        guard let url = snapshotFileURL(tabID: tabID) else { return }
+        Task.detached(priority: .utility) {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    /// タブを閉じたときにスナップショットも消します。
+    func removeSnapshot(tabID: UUID) {
+        tabSnapshots.removeValue(forKey: tabID)
+        removeSnapshotFromDisk(tabID: tabID)
     }
 
     // MARK: - 遷移
@@ -445,6 +548,11 @@ final class BrowserStore: ObservableObject {
     }
 
     func selectTab(_ tab: BrowserTab) {
+        // 離れるタブの画面を撮っておくと、タブ一覧で
+        // 最後に見ていた画面のまま表示できます。
+        if let activeTabID, activeTabID != tab.id {
+            captureSnapshot(tabID: activeTabID)
+        }
         if let index = tabs.firstIndex(where: { $0.id == tab.id }) {
             tabs[index].lastUsedAt = Date()
         }
@@ -464,6 +572,7 @@ final class BrowserStore: ObservableObject {
         }
         let wasActive = tab.id == activeTabID
         discardWebView(tabID: tab.id)
+        removeSnapshot(tabID: tab.id)
         tabs.removeAll { $0.id == tab.id }
         if wasActive {
             if let next = tabs(in: tab.mode, sectionID: tab.sectionID).last
@@ -524,6 +633,7 @@ final class BrowserStore: ObservableObject {
         guard !section.isMain else { return }
         for tab in tabs where tab.sectionID == section.id {
             discardWebView(tabID: tab.id)
+            removeSnapshot(tabID: tab.id)
         }
         tabs.removeAll { $0.sectionID == section.id }
         sections.removeAll { $0.id == section.id }
@@ -628,6 +738,10 @@ final class BrowserStore: ObservableObject {
               let i = tabs.firstIndex(where: { $0.id == tabID }) else { return }
         discardWebView(tabID: tabID)
         tabs[i].sectionID = sectionID; tabs[i].mode = section.mode
+        if section.mode != .normal {
+            // シークレット／一時へ移したタブの画面は保存しません。
+            removeSnapshotFromDisk(tabID: tabID)
+        }
         if activeTabID == tabID { activeMode = section.mode; activeSectionByMode[section.mode] = sectionID }
         save()
     }
@@ -671,6 +785,7 @@ final class BrowserStore: ObservableObject {
             await MainActor.run {
                 guard let self, self.pendingClosedTab?.id == tab.id else { return }
                 self.discardWebView(tabID: tab.id)
+                self.removeSnapshot(tabID: tab.id)
                 self.pendingClosedTab = nil
             }
         }
@@ -721,7 +836,10 @@ final class BrowserStore: ObservableObject {
     }
 
     func removeTutorialSamples() {
-        for id in sampleTabIDs { discardWebView(tabID: id) }
+        for id in sampleTabIDs {
+            discardWebView(tabID: id)
+            removeSnapshot(tabID: id)
+        }
         tabs.removeAll { sampleTabIDs.contains($0.id) }
         history.removeAll { sampleHistoryIDs.contains($0.id) }
         archive.removeAll { sampleArchiveIDs.contains($0.id) }
@@ -745,6 +863,7 @@ final class BrowserStore: ObservableObject {
             let affectedSectionIDs = Set(expiredTabs.map { $0.sectionID })
             for tab in expiredTabs {
                 discardWebView(tabID: tab.id)
+                removeSnapshot(tabID: tab.id)
             }
             tabs.removeAll { tab in expiredTabs.contains { $0.id == tab.id } }
             // そのセクションの一時タブが全部消えたら保存領域も消します。

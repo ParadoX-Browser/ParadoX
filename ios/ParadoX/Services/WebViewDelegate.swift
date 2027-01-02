@@ -132,6 +132,8 @@ final class WebViewDelegate: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
         let title = webView.title ?? ""
         Task { @MainActor [weak store, tabID = self.tabID] in
             store?.handleNavigationFinished(tabID: tabID, urlString: urlString, title: title)
+            // タブ一覧カード用に、描画が落ち着いてから画面を撮ります。
+            store?.captureSnapshot(tabID: tabID, after: 0.4)
         }
     }
 

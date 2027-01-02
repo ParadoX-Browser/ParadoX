@@ -126,6 +126,10 @@ struct HomeView: View {
                                         + spacing * CGFloat(placed.item.columnSpan - 1),
                                     height: cellHeight * CGFloat(placed.item.rowSpan)
                                         + spacing * CGFloat(placed.item.rowSpan - 1))
+                                // 中身の最小高さがマスを超えても
+                                // 下の行へはみ出して重ならないよう、
+                                // タイル境界で切ります。
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
                                 .offset(
                                     x: CGFloat(placed.column) * (cellWidth + spacing),
                                     y: CGFloat(placed.row) * (cellHeight + spacing))
@@ -317,23 +321,26 @@ private struct BookmarkTile: View {
                 RoundedRectangle(cornerRadius: 6)
                     .strokeBorder(.white.opacity(0.35), lineWidth: 1)
 
-                VStack(alignment: .leading, spacing: 6) {
+                // マスの高さ（150:110 で約80〜86pt）に収まるよう
+                // 中身を詰めます。ここがマスより高いとタイルが
+                // 下の行へはみ出して重なってしまいます。
+                VStack(alignment: .leading, spacing: 3) {
                     if let favicon {
                         Image(uiImage: favicon)
                             .resizable()
-                            .frame(width: 28, height: 28)
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .frame(width: 20, height: 20)
+                            .clipShape(RoundedRectangle(cornerRadius: 5))
                     } else {
                         Text(String(bookmark.title.prefix(1)))
-                            .font(.title3.bold())
+                            .font(.footnote.bold())
                             .foregroundStyle(.white)
-                            .frame(width: 28, height: 28)
+                            .frame(width: 20, height: 20)
                             .background(.white.opacity(0.25),
-                                        in: RoundedRectangle(cornerRadius: 6))
+                                        in: RoundedRectangle(cornerRadius: 5))
                     }
-                    Spacer()
+                    Spacer(minLength: 0)
                     Text(bookmark.title)
-                        .font(.subheadline.weight(.medium))
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(.white)
                         .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
                         .lineLimit(1)
@@ -343,7 +350,7 @@ private struct BookmarkTile: View {
                         .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
                         .lineLimit(1)
                 }
-                .padding(10)
+                .padding(7)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
