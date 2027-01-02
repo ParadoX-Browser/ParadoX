@@ -32,7 +32,7 @@ struct AddressTextField: UIViewRepresentable {
         // 白いカプセル地のため、ダーク外観でも薄くならないよう固定します。
         field.attributedPlaceholder = NSAttributedString(
             string: placeholder,
-            attributes: [.foregroundColor: UIColor.black.withAlphaComponent(0.45)])
+            attributes: [.foregroundColor: UIColor.black.withAlphaComponent(0.55)])
         field.tintColor = .systemBlue
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -51,6 +51,14 @@ struct AddressTextField: UIViewRepresentable {
 
     func updateUIView(_ field: UITextField, context: Context) {
         context.coordinator.parent = self
+        // プレースホルダーは白いカプセル地で読める濃さに固定します
+        // （外観依存の既定色だと白地に白で見えなくなります）。
+        if field.attributedPlaceholder?.string != placeholder {
+            field.attributedPlaceholder = NSAttributedString(
+                string: placeholder,
+                attributes: [.foregroundColor:
+                                UIColor.black.withAlphaComponent(0.55)])
+        }
         // 編集中に外部から text を書き戻すと選択範囲が壊れるため、
         // 値が実際に違うときだけ反映します。
         if field.text != text {

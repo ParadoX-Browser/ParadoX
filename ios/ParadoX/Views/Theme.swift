@@ -107,16 +107,40 @@ extension AppearanceChoice {
     }
 }
 
-/// ホームのタイル色をホスト名から安定して決めます（favicon 色の代わりの簡易版）。
+/// ホームのタイル色です。PC / Android 版と同じ既知サイト色の表と
+/// 紫〜青パレットを使います（色相ハッシュだと Discord や Slack が
+/// くすんだ色になってしまうため）。favicon が取れたタイルは
+/// サンプリングした色を優先します（BookmarkTile 側）。
 enum TileTint {
+    private static let siteColors: [(String, (Double, Double, Double))] = [
+        ("archlinux", (0x17, 0x93, 0xD1)), ("wikipedia", (0x78, 0x80, 0x91)),
+        ("wikimedia", (0x78, 0x80, 0x91)), ("github", (0x6E, 0x76, 0xA0)),
+        ("youtube", (0xE6, 0x3C, 0x3C)), ("youtu.be", (0xE6, 0x3C, 0x3C)),
+        ("pixiv", (0x00, 0x96, 0xFA)), ("x.com", (0x5A, 0x64, 0x82)),
+        ("twitter", (0x5A, 0x64, 0x82)), ("google", (0x42, 0x85, 0xF4)),
+        ("amazon", (0xFF, 0x99, 0x00)), ("nicovideo", (0x50, 0x5A, 0x78)),
+        ("niconico", (0x50, 0x5A, 0x78)), ("steam", (0x2A, 0x6E, 0xB4)),
+        ("line.me", (0x06, 0xC7, 0x55)), ("discord.com", (0x58, 0x65, 0xF2)),
+        ("slack.com", (0x61, 0x1F, 0x69)), ("telegram.org", (0x2A, 0xAB, 0xEE)),
+        ("whatsapp.com", (0x25, 0xD3, 0x66)), ("instagram.com", (0xD6, 0x29, 0x76)),
+    ]
+    private static let palette: [(Double, Double, Double)] = [
+        (0x8B, 0x5C, 0xF6), (0x3B, 0x82, 0xF6), (0xA8, 0x55, 0xF7),
+        (0x63, 0x66, 0xF1), (0x0E, 0xA5, 0xE9), (0xA7, 0x8B, 0xFA),
+        (0x60, 0xA5, 0xFA), (0xD9, 0x46, 0xEF),
+    ]
+
     static func color(forHost host: String) -> Color {
-        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
-        for byte in host.utf8 {
-            hash ^= UInt64(byte)
-            hash = hash &* 0x0000_0100_0000_01b3
+        let lowered = host.lowercased()
+        for (needle, rgb) in siteColors where lowered.contains(needle) {
+            return Color(red: rgb.0 / 255, green: rgb.1 / 255, blue: rgb.2 / 255)
         }
-        let hue = Double(hash % 360) / 360.0
-        return Color(hue: hue, saturation: 0.55, brightness: 0.75)
+        var hash: UInt64 = 0
+        for byte in lowered.utf8 {
+            hash = hash &* 31 &+ UInt64(byte)
+        }
+        let rgb = palette[Int(hash % UInt64(palette.count))]
+        return Color(red: rgb.0 / 255, green: rgb.1 / 255, blue: rgb.2 / 255)
     }
 }
 

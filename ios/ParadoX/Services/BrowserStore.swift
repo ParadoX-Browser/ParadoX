@@ -611,6 +611,10 @@ final class BrowserStore: ObservableObject {
         guard let i = homeWidgets.firstIndex(where: { $0.id == widget.id }) else { return }
         homeWidgets[i].size = size; save()
     }
+    func updateHomeWidgetConfig(_ widget: HomeWidget, key: String, value: String) {
+        guard let i = homeWidgets.firstIndex(where: { $0.id == widget.id }) else { return }
+        homeWidgets[i].config[key] = value; save()
+    }
 
     // MARK: - 並び替え・移動（長押しドラッグ用）
 

@@ -224,7 +224,7 @@ struct HubEntryCard: View {
             .frame(width: 48, height: 48)
             .clipShape(RoundedRectangle(cornerRadius: 8))
             VStack(alignment: .leading, spacing: 2) {
-                Text(entry.name).font(.headline).lineLimit(1)
+                Text(entry.name).font(.headline).foregroundStyle(palette.text).lineLimit(1)
                 Text(entry.summaryText).font(.caption)
                     .foregroundStyle(palette.muted).lineLimit(2)
                 Text("\(entry.auditLabel)・対応OS: \(entry.platformsText)")
@@ -336,7 +336,9 @@ struct ExtensionsPanel: View {
             Text("Hubから追加").font(.subheadline.bold()).foregroundStyle(palette.text)
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").foregroundStyle(palette.muted)
-                TextField("拡張機能を検索", text: $query).autocorrectionDisabled()
+                TextField("拡張機能を検索", text: $query,
+                          prompt: Text("拡張機能を検索")
+                            .foregroundStyle(palette.muted)).autocorrectionDisabled()
                     .foregroundStyle(palette.text)
             }
             .padding(.horizontal, 12).frame(height: 38)
@@ -503,7 +505,9 @@ struct WidgetPickerPanel: View {
             Text("Hubから追加").font(.subheadline.bold()).foregroundStyle(palette.text)
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").foregroundStyle(palette.muted)
-                TextField("ウィジェットを検索", text: $query)
+                TextField("ウィジェットを検索", text: $query,
+                          prompt: Text("ウィジェットを検索")
+                            .foregroundStyle(palette.muted))
                     .autocorrectionDisabled()
                     .foregroundStyle(palette.text)
             }

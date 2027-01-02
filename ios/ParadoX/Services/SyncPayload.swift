@@ -59,7 +59,15 @@ extension BrowserStore {
                 "size": .string(widget.size),
             ]
             for (key, value) in widget.config {
-                object[key] = .string(value)
+                // 時計のアナログ表示は PC / Android 版の
+                // 真偽値 analog に合わせて送ります。
+                if key == "display" {
+                    object["analog"] = .bool(value == "analog")
+                } else if key == "analog" {
+                    object["analog"] = .bool(value == "true")
+                } else {
+                    object[key] = .string(value)
+                }
             }
             return .object(object)
         })
@@ -223,7 +231,11 @@ extension BrowserStore {
                 var config: [String: String] = [:]
                 for (key, field) in object
                 where !["id", "type", "size"].contains(key) {
-                    if let string = field.stringValue { config[key] = string }
+                    if key == "analog", let flag = field.boolValue {
+                        config["display"] = flag ? "analog" : "digital"
+                    } else if let string = field.stringValue {
+                        config[key] = string
+                    }
                 }
                 return HomeWidget(
                     id: UUID(uuidString: rawID) ?? UUID(),
