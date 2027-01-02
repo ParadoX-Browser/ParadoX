@@ -242,6 +242,9 @@ private struct BookmarkTile: View {
                 .padding(10)
             }
             .aspectRatio(150.0 / 110.0, contentMode: .fit)
+            // マテリアルは外観で明暗が変わるため、暗いオーロラ地に
+            // 合わせてダーク固定にし、白文字が読めるようにします。
+            .environment(\.colorScheme, .dark)
         }
         .buttonStyle(.plain)
         .task(id: bookmark.host) {
@@ -272,6 +275,7 @@ private struct HomeWidgetTile: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .aspectRatio(widget.size == "2x2" ? 1.0 : 150.0 / 110.0, contentMode: .fit)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 6))
+        .environment(\.colorScheme, .dark)
         .onReceive(timer) { now = $0 }
     }
 
@@ -310,6 +314,8 @@ private struct HomeWidgetTile: View {
             HStack(spacing: 4) {
                 TextField("検索", text: $searchText)
                     .font(.caption)
+                    .foregroundStyle(.black)
+                    .environment(\.colorScheme, .light)
                     .padding(.horizontal, 8).frame(height: 30)
                     .background(Color.white.opacity(0.92), in: Capsule())
                     .onSubmit {

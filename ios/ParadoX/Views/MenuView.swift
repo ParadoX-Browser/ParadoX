@@ -5,6 +5,7 @@ import UIKit
 /// 3列タイルで、項目の並びも Android 版に合わせます。
 /// iOS 標準シートは使いません（表示側の SlideInPanel が担います）。
 struct MenuView: View {
+    @Environment(\.panelPalette) private var palette
     @EnvironmentObject private var store: BrowserStore
     var onSelect: (MenuDestination) -> Void
     var onClose: () -> Void
@@ -63,13 +64,13 @@ struct MenuView: View {
                     .font(.subheadline)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical, 10)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(palette.text)
             }
             .buttonStyle(.plain)
             HStack(spacing: 6) {
-                ParadoXWordmark(theme: store.colorTheme, fontSize: 13)
+                ParadoXWordmark(theme: store.colorTheme, fontSize: 13, baseColor: palette.text)
                 Text(versionLabel).font(.caption2)
-                    .foregroundStyle(.white.opacity(0.65))
+                    .foregroundStyle(palette.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -106,21 +107,22 @@ enum MenuDestination {
 
 /// 履歴パネルです。
 struct HistoryPanel: View {
+    @Environment(\.panelPalette) private var palette
     @EnvironmentObject private var store: BrowserStore
     var onClose: () -> Void
 
     var body: some View {
         VStack(spacing: 12) {
             HStack {
-                Text("履歴").font(.headline).foregroundStyle(.white)
+                Text("履歴").font(.headline).foregroundStyle(palette.text)
                 Spacer()
                 Button("削除") { store.clearHistory() }
-                    .font(.subheadline.bold()).foregroundStyle(.white)
+                    .font(.subheadline.bold()).foregroundStyle(palette.text)
                     .disabled(store.history.isEmpty)
-                Button("閉じる") { onClose() }.foregroundStyle(.white)
+                Button("閉じる") { onClose() }.foregroundStyle(palette.text)
             }
             if store.history.isEmpty {
-                Text("履歴はまだありません。").foregroundStyle(.white.opacity(0.8))
+                Text("履歴はまだありません。").foregroundStyle(palette.muted)
                 Spacer()
             } else {
                 ScrollView {
@@ -138,17 +140,17 @@ struct HistoryPanel: View {
                                          ? entry.urlString : entry.title)
                                         .font(.subheadline.bold()).lineLimit(1)
                                     Text(entry.urlString).font(.caption)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(palette.muted)
                                         .lineLimit(1)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(10)
-                                .background(Color.white.opacity(0.88),
+                                .background(palette.tileBackground,
                                             in: RoundedRectangle(cornerRadius: 8))
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(palette.text)
                         }
                     }
                 }
@@ -160,6 +162,7 @@ struct HistoryPanel: View {
 
 /// 書庫・タブ検索パネルです。
 struct LibrarySearchPanel: View {
+    @Environment(\.panelPalette) private var palette
     @EnvironmentObject private var store: BrowserStore
     var onClose: () -> Void
     @State private var query = ""
@@ -168,11 +171,12 @@ struct LibrarySearchPanel: View {
         VStack(spacing: 12) {
             PanelHeader(title: "書庫・タブ検索", onClose: onClose)
             HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                Image(systemName: "magnifyingglass").foregroundStyle(palette.muted)
                 TextField("検索", text: $query).autocorrectionDisabled()
+                    .foregroundStyle(palette.text)
             }
             .padding(.horizontal, 12).frame(height: 38)
-            .background(Color.white.opacity(0.92), in: Capsule())
+            .background(palette.tileBackground, in: Capsule())
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     sectionTitle("タブ")
@@ -209,7 +213,7 @@ struct LibrarySearchPanel: View {
     }
 
     private func sectionTitle(_ title: String) -> some View {
-        Text(title).font(.subheadline.bold()).foregroundStyle(.white)
+        Text(title).font(.subheadline.bold()).foregroundStyle(palette.text)
     }
 
     private func row(title: String, subtitle: String,
@@ -218,16 +222,16 @@ struct LibrarySearchPanel: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.subheadline.bold()).lineLimit(1)
                 Text(subtitle).font(.caption)
-                    .foregroundStyle(.secondary).lineLimit(1)
+                    .foregroundStyle(palette.muted).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(10)
-            .background(Color.white.opacity(0.88),
+            .background(palette.tileBackground,
                         in: RoundedRectangle(cornerRadius: 8))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(.primary)
+        .foregroundStyle(palette.text)
     }
 
     private var normalizedQuery: String {
@@ -254,6 +258,7 @@ struct LibrarySearchPanel: View {
 
 /// 設定・テーマパネルです。
 struct SettingsPanel: View {
+    @Environment(\.panelPalette) private var palette
     @EnvironmentObject private var store: BrowserStore
     var onClose: () -> Void
     @State private var updateMessage: String?
@@ -262,14 +267,14 @@ struct SettingsPanel: View {
         VStack(alignment: .leading, spacing: 14) {
             PanelHeader(title: "設定", onClose: onClose)
             Text("カラーテーマ").font(.subheadline.bold())
-                .foregroundStyle(.white)
+                .foregroundStyle(palette.text)
             ForEach(ColorTheme.allCases) { theme in
                 choiceRow(theme.title, selected: store.colorTheme == theme) {
                     store.colorTheme = theme
                     store.save()
                 }
             }
-            Text("表示").font(.subheadline.bold()).foregroundStyle(.white)
+            Text("表示").font(.subheadline.bold()).foregroundStyle(palette.text)
             ForEach(AppearanceChoice.allCases) { choice in
                 choiceRow(choice.title, selected: store.appearance == choice) {
                     store.appearance = choice
@@ -277,11 +282,11 @@ struct SettingsPanel: View {
                 }
             }
             Text("アップデート").font(.subheadline.bold())
-                .foregroundStyle(.white)
+                .foregroundStyle(palette.text)
             Toggle("アップデートを自動で確認", isOn: Binding(
                 get: { store.updateChecker.autoCheckEnabled },
                 set: { store.updateChecker.autoCheckEnabled = $0 }))
-                .foregroundStyle(.white)
+                .foregroundStyle(palette.text)
             Button("アップデートを確認") {
                 Task {
                     if let message = await store.updateChecker
@@ -290,17 +295,17 @@ struct SettingsPanel: View {
                     }
                 }
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(palette.text)
             .font(.subheadline.bold())
             if let updateMessage {
                 Text(updateMessage).font(.caption)
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(palette.muted)
             }
             Spacer()
             HStack(spacing: 6) {
-                ParadoXWordmark(theme: store.colorTheme, fontSize: 14)
+                ParadoXWordmark(theme: store.colorTheme, fontSize: 14, baseColor: palette.text)
                 Text(BrowserStore.displayVersion).font(.caption)
-                    .foregroundStyle(.white.opacity(0.7))
+                    .foregroundStyle(palette.muted)
             }
         }
         .padding(16)
@@ -315,17 +320,18 @@ struct SettingsPanel: View {
                 if selected { Image(systemName: "checkmark") }
             }
             .padding(12)
-            .background(Color.white.opacity(0.88),
+            .background(palette.tileBackground,
                         in: RoundedRectangle(cornerRadius: 8))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(.primary)
+        .foregroundStyle(palette.text)
     }
 }
 
 /// 利用規約パネルです。
 struct TermsPanel: View {
+    @Environment(\.panelPalette) private var palette
     var onClose: () -> Void
     var body: some View {
         VStack(spacing: 12) {
@@ -333,7 +339,7 @@ struct TermsPanel: View {
             ScrollView {
                 Text(Terms.body)
                     .font(.footnote)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(palette.text)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -343,6 +349,7 @@ struct TermsPanel: View {
 
 /// ヘルプ・問い合わせパネルです。既定メーラーで下書きを開きます。
 struct HelpContactPanel: View {
+    @Environment(\.panelPalette) private var palette
     @EnvironmentObject private var store: BrowserStore
     var onClose: () -> Void
     @State private var mailOpenFailed = false
@@ -353,7 +360,7 @@ struct HelpContactPanel: View {
         VStack(alignment: .leading, spacing: 12) {
             PanelHeader(title: "ヘルプ・問い合わせ", onClose: onClose)
             Text("不具合のご報告やご意見は、メールでお寄せください。件名と本文のひな形を用意しますので、内容をご記入のうえ送信してください。")
-                .font(.footnote).foregroundStyle(.white.opacity(0.85))
+                .font(.footnote).foregroundStyle(palette.muted)
             Button {
                 openMailer()
             } label: {
@@ -361,20 +368,20 @@ struct HelpContactPanel: View {
                     .font(.subheadline.bold())
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
-                    .background(Color.white.opacity(0.25),
+                    .background(palette.tileBackground,
                                 in: RoundedRectangle(cornerRadius: 8))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(palette.text)
             }
             .buttonStyle(.plain)
             Text(Self.contactAddress).font(.subheadline)
-                .foregroundStyle(.white)
+                .foregroundStyle(palette.text)
             Button {
                 UIPasteboard.general.string = Self.contactAddress
                 copied = true
             } label: {
                 Label(copied ? "コピーしました" : "アドレスをコピー",
                       systemImage: copied ? "checkmark" : "doc.on.doc")
-                    .foregroundStyle(.white)
+                    .foregroundStyle(palette.text)
             }
             .buttonStyle(.plain)
             if mailOpenFailed {
@@ -383,9 +390,9 @@ struct HelpContactPanel: View {
             }
             Spacer()
             HStack(spacing: 6) {
-                ParadoXWordmark(theme: store.colorTheme, fontSize: 14)
+                ParadoXWordmark(theme: store.colorTheme, fontSize: 14, baseColor: palette.text)
                 Text(versionLabel).font(.caption)
-                    .foregroundStyle(.white.opacity(0.7))
+                    .foregroundStyle(palette.muted)
             }
         }
         .padding(16)

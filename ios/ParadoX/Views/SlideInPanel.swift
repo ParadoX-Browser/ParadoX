@@ -176,6 +176,11 @@ struct SlideInPanel<Content: View>: View {
                 startPoint: .topLeading, endPoint: .bottomTrailing)))
         .overlay(
             shape.stroke(palette.text.opacity(0.25), lineWidth: 1))
+        // 中身の文字色の既定をパネルの地色に合わせ、
+        // 配色そのものも環境経由で渡します（カードや検索欄が
+        // 白固定背景＋外観依存の文字色になって読めなくなるのを防ぎます）。
+        .foregroundStyle(palette.text)
+        .environment(\.panelPalette, palette)
     }
 
     private func mountAndShow() {
@@ -305,7 +310,7 @@ struct SlideInPanelTile: View {
 /// `COLOR_THEMES` と `applyPalette` の値に合わせ、ライト／ダークで
 /// 切り替えます。半透明度は地 0.95（0xF2）、タイルはダークで
 /// 白 0.2（0x33FFFFFF）、ライトで地色系 0.22 です。
-private struct PanelPalette {
+struct PanelPalette {
     let backgroundTop: Color
     let backgroundBottom: Color
     let tileBackground: Color
@@ -370,5 +375,20 @@ private struct PanelPalette {
         color((a.0 + (b.0 - a.0) * ratioB,
                a.1 + (b.1 - a.1) * ratioB,
                a.2 + (b.2 - a.2) * ratioB))
+    }
+}
+
+/// スライドインパネルの配色を中身へ渡す環境値です。
+/// パネル外（ホームのシート等）で使われた場合は、
+/// オーロラ背景に合わせたダーク配色を既定にします。
+private struct PanelPaletteKey: EnvironmentKey {
+    static let defaultValue = PanelPalette(theme: .purpleBlue,
+                                           colorScheme: .dark)
+}
+
+extension EnvironmentValues {
+    var panelPalette: PanelPalette {
+        get { self[PanelPaletteKey.self] }
+        set { self[PanelPaletteKey.self] = newValue }
     }
 }

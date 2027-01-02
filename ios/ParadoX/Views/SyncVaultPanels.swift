@@ -4,6 +4,7 @@ import UIKit
 /// 同期設定パネルです。自動登録・今すぐ同期・解除と、詳細の
 /// パスフレーズ設定を持ちます。状態表示は実態どおりです。
 struct SyncPanel: View {
+    @Environment(\.panelPalette) private var palette
     @EnvironmentObject private var store: BrowserStore
     @ObservedObject var sync: SyncEngine
     @ObservedObject var vault: VaultStore
@@ -22,7 +23,7 @@ struct SyncPanel: View {
                 VStack(alignment: .leading, spacing: 12) {
                     statusCard
                     if let message {
-                        Text(message).font(.caption).foregroundStyle(.white)
+                        Text(message).font(.caption).foregroundStyle(palette.text)
                     }
                     if sync.isConfigured {
                         panelButton(sync.isSyncing ? "同期中です" : "今すぐ同期") {
@@ -39,7 +40,7 @@ struct SyncPanel: View {
                             .autocorrectionDisabled()
                         if let challenge, challengeServer != nil {
                             Text(challenge.question)
-                                .font(.subheadline).foregroundStyle(.white)
+                                .font(.subheadline).foregroundStyle(palette.text)
                             TextField("答え", text: $challengeAnswer)
                                 .textFieldStyle(.roundedBorder)
                                 .keyboardType(.numberPad)
@@ -55,7 +56,7 @@ struct SyncPanel: View {
                         }
                     }
                     Text("詳細")
-                        .font(.caption).foregroundStyle(.white.opacity(0.7))
+                        .font(.caption).foregroundStyle(palette.muted)
                     VStack(alignment: .leading, spacing: 4) {
                         detailRow("サーバー", sync.serverName.isEmpty
                                   ? sync.serverURL : sync.serverName)
@@ -69,7 +70,7 @@ struct SyncPanel: View {
                         }
                     }
                     .font(.caption)
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(palette.muted)
                 }
             }
         }
@@ -83,11 +84,11 @@ struct SyncPanel: View {
             Text(sync.isConfigured
                  ? "ブックマーク・書庫・履歴・開いているタブ・設定・セクション・ウィジェット・パスワード保管庫（暗号文）を共有します。"
                  : "Hubの同期サーバーリストから自動で選んで登録します。")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(palette.muted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(Color.white.opacity(0.88),
+        .background(palette.tileBackground,
                     in: RoundedRectangle(cornerRadius: 8))
     }
 
@@ -105,9 +106,9 @@ struct SyncPanel: View {
             Text(title).font(.subheadline.bold())
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
-                .background(Color.white.opacity(0.25),
+                .background(palette.tileBackground,
                             in: RoundedRectangle(cornerRadius: 8))
-                .foregroundStyle(.white)
+                .foregroundStyle(palette.text)
         }
         .buttonStyle(.plain)
     }
@@ -170,6 +171,7 @@ struct SyncPanel: View {
 
 /// パスワード保管庫パネルです。通常モードのみで使えます。
 struct VaultPanel: View {
+    @Environment(\.panelPalette) private var palette
     @EnvironmentObject private var store: BrowserStore
     @ObservedObject var vault: VaultStore
     var onClose: () -> Void
@@ -187,7 +189,7 @@ struct VaultPanel: View {
             PanelHeader(title: "パスワード", onClose: onClose)
             if store.activeMode != .normal {
                 Text("パスワード保管庫は通常モードでのみ使えます。")
-                    .font(.subheadline).foregroundStyle(.white)
+                    .font(.subheadline).foregroundStyle(palette.text)
                 Spacer()
             } else if !vault.isConfigured {
                 setupView
@@ -197,7 +199,7 @@ struct VaultPanel: View {
                 entriesView
             }
             if let message {
-                Text(message).font(.caption).foregroundStyle(.white)
+                Text(message).font(.caption).foregroundStyle(palette.text)
             }
         }
         .padding(16)
@@ -207,7 +209,7 @@ struct VaultPanel: View {
     private var setupView: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("保管庫のPINを設定してください（4〜12桁）。PINは保存されません。")
-                .font(.subheadline).foregroundStyle(.white)
+                .font(.subheadline).foregroundStyle(palette.text)
             SecureField("PIN", text: $pin)
                 .textFieldStyle(.roundedBorder)
                 .keyboardType(.numberPad)
@@ -263,18 +265,18 @@ struct VaultPanel: View {
             HStack {
                 if let expires = vault.unlockExpiresAt {
                     Text("解錠期限: \(expires.formatted(date: .abbreviated, time: .shortened))")
-                        .font(.caption).foregroundStyle(.white.opacity(0.8))
+                        .font(.caption).foregroundStyle(palette.muted)
                 }
                 Spacer()
                 Button("ロック") { vault.lock() }
-                    .font(.caption.bold()).foregroundStyle(.white)
+                    .font(.caption.bold()).foregroundStyle(palette.text)
                 Button("追加") {
                     draftOrigin = store.activeTab?.currentURLString ?? ""
                     draftUsername = ""
                     draftPassword = ""
                     showingAdd = true
                 }
-                .font(.caption.bold()).foregroundStyle(.white)
+                .font(.caption.bold()).foregroundStyle(palette.text)
             }
             if vault.biometricKind() != .none, !vault.isBiometricEnrolled {
                 actionButton("生体認証を有効にする") {
@@ -305,19 +307,22 @@ struct VaultPanel: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(entry.origin).font(.subheadline.bold()).lineLimit(1)
             Text(entry.username).font(.caption)
-                .foregroundStyle(.secondary).lineLimit(1)
+                .foregroundStyle(palette.muted).lineLimit(1)
             HStack(spacing: 10) {
                 Button("入力") { onFill(entry); onClose() }
+                    .foregroundStyle(palette.accent2)
                 Button("コピー") {
                     UIPasteboard.general.string = entry.password
                     message = "コピーしました。"
                 }
+                .foregroundStyle(palette.accent2)
                 Button("編集") {
                     editing = entry
                     draftOrigin = entry.origin
                     draftUsername = entry.username
                     draftPassword = entry.password
                 }
+                .foregroundStyle(palette.accent2)
                 Spacer()
                 Button("削除", role: .destructive) {
                     _ = try? vault.remove(id: entry.id)
@@ -326,7 +331,7 @@ struct VaultPanel: View {
             .font(.caption)
         }
         .padding(10)
-        .background(Color.white.opacity(0.88),
+        .background(palette.tileBackground,
                     in: RoundedRectangle(cornerRadius: 8))
     }
 
@@ -347,7 +352,7 @@ struct VaultPanel: View {
                     editing = nil
                     draftPassword = ""
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(palette.text)
                 Spacer()
                 Button("保存") {
                     do {
@@ -374,7 +379,7 @@ struct VaultPanel: View {
             }
         }
         .padding(10)
-        .background(Color.white.opacity(0.2),
+        .background(palette.tileBackground,
                     in: RoundedRectangle(cornerRadius: 8))
     }
 
@@ -384,9 +389,9 @@ struct VaultPanel: View {
             Text(title).font(.subheadline.bold())
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
-                .background(Color.white.opacity(0.25),
+                .background(palette.tileBackground,
                             in: RoundedRectangle(cornerRadius: 8))
-                .foregroundStyle(.white)
+                .foregroundStyle(palette.text)
         }
         .buttonStyle(.plain)
     }

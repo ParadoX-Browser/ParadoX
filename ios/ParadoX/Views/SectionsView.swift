@@ -4,6 +4,7 @@ import SwiftUI
 /// 長押しドラッグで並び替え、長押し（動かさず離す）で改名・削除・
 /// Cookie 共有枠の変更ができます。
 struct SectionsView: View {
+    @Environment(\.panelPalette) private var palette
     @EnvironmentObject private var store: BrowserStore
     var onClose: () -> Void = {}
     @State private var mode: BrowserMode = .normal
@@ -17,9 +18,9 @@ struct SectionsView: View {
         ZStack {
             VStack(spacing: 12) {
                 HStack {
-                    Text("セクション").font(.headline).foregroundStyle(.white)
+                    Text("セクション").font(.headline).foregroundStyle(palette.text)
                     Spacer()
-                    Button("閉じる") { onClose() }.foregroundStyle(.white)
+                    Button("閉じる") { onClose() }.foregroundStyle(palette.text)
                 }
                 HStack(spacing: 6) {
                     ForEach(BrowserMode.allCases) { candidate in
@@ -29,10 +30,11 @@ struct SectionsView: View {
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 8)
                                 .background(mode == candidate
-                                            ? Color.white.opacity(0.35)
-                                            : Color.white.opacity(0.12),
+                                            ? store.colorTheme.accent
+                                            : palette.tileBackground,
                                             in: Capsule())
-                                .foregroundStyle(.white)
+                                .foregroundStyle(mode == candidate
+                                                 ? Color.white : palette.text)
                         }
                         .buttonStyle(.plain)
                     }
@@ -46,9 +48,10 @@ struct SectionsView: View {
                 }
                 HStack(spacing: 8) {
                     TextField("名前（空欄で自動命名）", text: $newSectionName)
+                        .foregroundStyle(palette.text)
                         .padding(.horizontal, 12)
                         .frame(height: 40)
-                        .background(Color.white.opacity(0.92), in: Capsule())
+                        .background(palette.tileBackground, in: Capsule())
                     Button("追加") {
                         let section = store.addSection(name: newSectionName, mode: mode)
                         newSectionName = ""
@@ -56,9 +59,9 @@ struct SectionsView: View {
                         onClose()
                     }
                     .font(.subheadline.bold())
-                    .foregroundStyle(.white)
+                    .foregroundStyle(palette.text)
                     .padding(.horizontal, 14).padding(.vertical, 10)
-                    .background(Color.white.opacity(0.25), in: Capsule())
+                    .background(palette.tileBackground, in: Capsule())
                     .buttonStyle(.plain)
                 }
             }
@@ -82,22 +85,22 @@ struct SectionsView: View {
         let isDragging = draggingID == section.id
         return HStack(spacing: 10) {
             Image(systemName: "line.3.horizontal")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(palette.muted)
             VStack(alignment: .leading, spacing: 2) {
                 Text(section.name).font(.subheadline.bold())
                 Text(section.isMain ? "メイン（固定）" : cookieLabel(section))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(palette.muted)
             }
             Spacer()
             Text("\(store.tabs(in: section.mode, sectionID: section.id).count) タブ")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(palette.muted)
             if store.activeSection(for: mode).id == section.id {
                 Image(systemName: "checkmark")
-                    .foregroundStyle(store.colorTheme.accent)
+                    .foregroundStyle(palette.accent2)
             }
         }
         .padding(12)
-        .background(Color.white.opacity(0.88),
+        .background(palette.tileBackground,
                     in: RoundedRectangle(cornerRadius: 8))
         .scaleEffect(isDragging ? 1.03 : 1)
         .offset(y: isDragging ? dragOffsetY : 0)
@@ -154,7 +157,7 @@ struct SectionsView: View {
                     .buttonStyle(.borderedProminent)
                     .tint(store.colorTheme.accent)
                 }
-                Text("Cookie 共有枠").font(.caption).foregroundStyle(.secondary)
+                Text("Cookie 共有枠").font(.caption).foregroundStyle(palette.muted)
                 popupRow("独立させる",
                          checked: cookieLabel(section) == "Cookie 独立") {
                     store.setCookieGroup(section, groupID: UUID())
@@ -200,6 +203,6 @@ struct SectionsView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(.primary)
+        .foregroundStyle(palette.text)
     }
 }

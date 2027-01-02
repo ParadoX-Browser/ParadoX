@@ -3,19 +3,21 @@ import WebKit
 
 /// 右スライドインパネル共通の見出しです。
 struct PanelHeader: View {
+    @Environment(\.panelPalette) private var palette
     let title: String
     var onClose: () -> Void
     var body: some View {
         HStack {
-            Text(title).font(.headline).foregroundStyle(.white)
+            Text(title).font(.headline).foregroundStyle(palette.text)
             Spacer()
-            Button("閉じる") { onClose() }.foregroundStyle(.white)
+            Button("閉じる") { onClose() }.foregroundStyle(palette.text)
         }
     }
 }
 
 /// 書庫パネルです。メモ付き保存・検索・開く・削除ができます。
 struct ArchivePanel: View {
+    @Environment(\.panelPalette) private var palette
     @EnvironmentObject private var store: BrowserStore
     var onClose: () -> Void
     @State private var query = ""
@@ -35,7 +37,7 @@ struct ArchivePanel: View {
             PanelHeader(title: "書庫", onClose: onClose)
             searchField
             if filtered.isEmpty {
-                Text("書庫は空です。").foregroundStyle(.white.opacity(0.8))
+                Text("書庫は空です。").foregroundStyle(palette.muted)
                 Spacer()
             } else {
                 ScrollView {
@@ -52,7 +54,7 @@ struct ArchivePanel: View {
                                         Text(item.title).font(.subheadline.bold())
                                             .lineLimit(1)
                                         Text(item.host).font(.caption)
-                                            .foregroundStyle(.secondary).lineLimit(1)
+                                            .foregroundStyle(palette.muted).lineLimit(1)
                                     }
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .contentShape(Rectangle())
@@ -74,7 +76,7 @@ struct ArchivePanel: View {
                                 }
                             }
                             .padding(10)
-                            .background(Color.white.opacity(0.88),
+                            .background(palette.tileBackground,
                                         in: RoundedRectangle(cornerRadius: 8))
                         }
                     }
@@ -86,11 +88,12 @@ struct ArchivePanel: View {
 
     private var searchField: some View {
         HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            Image(systemName: "magnifyingglass").foregroundStyle(palette.muted)
             TextField("書庫を検索", text: $query).autocorrectionDisabled()
+                .foregroundStyle(palette.text)
         }
         .padding(.horizontal, 12).frame(height: 38)
-        .background(Color.white.opacity(0.92), in: Capsule())
+        .background(palette.tileBackground, in: Capsule())
     }
 
     private func memoBinding(_ item: ArchivedPage) -> Binding<String> {
@@ -105,6 +108,7 @@ struct ArchivePanel: View {
 
 /// ダウンロード一覧パネルです。
 struct DownloadsPanel: View {
+    @Environment(\.panelPalette) private var palette
     @ObservedObject var downloads: DownloadManager
     var onClose: () -> Void
     @State private var shareURL: URL?
@@ -113,7 +117,7 @@ struct DownloadsPanel: View {
         VStack(spacing: 12) {
             PanelHeader(title: "ダウンロード", onClose: onClose)
             if downloads.items.isEmpty {
-                Text("ダウンロードはありません。").foregroundStyle(.white.opacity(0.8))
+                Text("ダウンロードはありません。").foregroundStyle(palette.muted)
                 Spacer()
             } else {
                 ScrollView {
@@ -121,12 +125,12 @@ struct DownloadsPanel: View {
                         ForEach(downloads.items) { item in
                             HStack(spacing: 10) {
                                 Image(systemName: iconName(item))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(palette.muted)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(item.name).font(.subheadline.bold())
                                         .lineLimit(1)
                                     Text(statusText(item)).font(.caption)
-                                        .foregroundStyle(.secondary).lineLimit(1)
+                                        .foregroundStyle(palette.muted).lineLimit(1)
                                 }
                                 Spacer()
                                 if item.status == .done,
@@ -147,17 +151,17 @@ struct DownloadsPanel: View {
                                         .frame(width: 36, height: 36)
                                 }
                                 .buttonStyle(.plain)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(palette.muted)
                                 .accessibilityLabel("一覧から消す")
                             }
                             .padding(10)
-                            .background(Color.white.opacity(0.88),
+                            .background(palette.tileBackground,
                                         in: RoundedRectangle(cornerRadius: 8))
                         }
                     }
                 }
                 Button("完了分を消す") { downloads.clearFinished() }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(palette.text)
             }
         }
         .padding(16)
@@ -202,6 +206,7 @@ struct ShareSheet: UIViewControllerRepresentable {
 
 /// Hub のカード（写真・名前・概要）です。
 struct HubEntryCard: View {
+    @Environment(\.panelPalette) private var palette
     let entry: HubEntry
     var body: some View {
         HStack(spacing: 10) {
@@ -221,20 +226,20 @@ struct HubEntryCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.name).font(.headline).lineLimit(1)
                 Text(entry.summaryText).font(.caption)
-                    .foregroundStyle(.secondary).lineLimit(2)
+                    .foregroundStyle(palette.muted).lineLimit(2)
                 Text("\(entry.auditLabel)・対応OS: \(entry.platformsText)")
-                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    .font(.caption2).foregroundStyle(palette.muted).lineLimit(1)
             }
             Spacer()
         }
         .padding(10)
-        .background(Color.white.opacity(0.88), in: RoundedRectangle(cornerRadius: 8))
+        .background(palette.tileBackground, in: RoundedRectangle(cornerRadius: 8))
         .contentShape(Rectangle())
     }
 
     private var placeholder: some View {
         ZStack {
-            Color.secondary.opacity(0.25)
+            palette.accent2
             Text(entry.placeholderInitial).font(.title3.bold())
                 .foregroundStyle(.white)
         }
@@ -243,6 +248,7 @@ struct HubEntryCard: View {
 
 /// 拡張機能パネルです。インストール済みと Hub 一覧（カード＋詳細＋検索）。
 struct ExtensionsPanel: View {
+    @Environment(\.panelPalette) private var palette
     @ObservedObject var extensions: ExtensionStore
     var onClose: () -> Void
     @State private var hubEntries: [HubEntry] = []
@@ -257,7 +263,7 @@ struct ExtensionsPanel: View {
         VStack(spacing: 12) {
             PanelHeader(title: "拡張機能", onClose: onClose)
             if let message {
-                Text(message).font(.caption).foregroundStyle(.white)
+                Text(message).font(.caption).foregroundStyle(palette.text)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             ScrollView {
@@ -277,10 +283,10 @@ struct ExtensionsPanel: View {
     private var installedSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("インストール済み").font(.subheadline.bold())
-                .foregroundStyle(.white)
+                .foregroundStyle(palette.text)
             if extensions.installed.isEmpty {
                 Text("インストール済みの拡張機能はありません。")
-                    .font(.caption).foregroundStyle(.white.opacity(0.8))
+                    .font(.caption).foregroundStyle(palette.muted)
             }
             ForEach(extensions.installed) { ext in
                 VStack(alignment: .leading, spacing: 6) {
@@ -288,7 +294,7 @@ struct ExtensionsPanel: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(ext.name).font(.subheadline.bold()).lineLimit(1)
                             Text(ext.version).font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(palette.muted)
                         }
                         Spacer()
                         Toggle("", isOn: Binding(
@@ -301,9 +307,11 @@ struct ExtensionsPanel: View {
                     HStack(spacing: 8) {
                         if !ext.popup.isEmpty {
                             Button("開く") { openPage(id: ext.id, popup: true) }
+                                .foregroundStyle(palette.accent2)
                         }
                         if !ext.options.isEmpty {
                             Button("設定") { openPage(id: ext.id, popup: false) }
+                                .foregroundStyle(palette.accent2)
                         }
                         Spacer()
                         Button("削除", role: .destructive) {
@@ -313,7 +321,7 @@ struct ExtensionsPanel: View {
                     .font(.caption)
                 }
                 .padding(10)
-                .background(Color.white.opacity(0.88),
+                .background(palette.tileBackground,
                             in: RoundedRectangle(cornerRadius: 8))
             }
         }
@@ -325,16 +333,17 @@ struct ExtensionsPanel: View {
 
     private var hubSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Hubから追加").font(.subheadline.bold()).foregroundStyle(.white)
+            Text("Hubから追加").font(.subheadline.bold()).foregroundStyle(palette.text)
             HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                Image(systemName: "magnifyingglass").foregroundStyle(palette.muted)
                 TextField("拡張機能を検索", text: $query).autocorrectionDisabled()
+                    .foregroundStyle(palette.text)
             }
             .padding(.horizontal, 12).frame(height: 38)
-            .background(Color.white.opacity(0.92), in: Capsule())
+            .background(palette.tileBackground, in: Capsule())
             if hubEntries.isEmpty {
                 Text(busy ? "読み込み中です。" : "Hubに拡張機能がありません。")
-                    .font(.caption).foregroundStyle(.white.opacity(0.8))
+                    .font(.caption).foregroundStyle(palette.muted)
             }
             ForEach(filteredHub) { entry in
                 VStack(alignment: .leading, spacing: 6) {
@@ -356,14 +365,14 @@ struct ExtensionsPanel: View {
                 Text(entry.description).font(.caption)
             }
             Text("作者: \(entry.author)　バージョン: \(entry.version)")
-                .font(.caption2).foregroundStyle(.secondary)
+                .font(.caption2).foregroundStyle(palette.muted)
             Text("対応OS: \(entry.platformsText)　\(entry.auditLabel)")
-                .font(.caption2).foregroundStyle(.secondary)
+                .font(.caption2).foregroundStyle(palette.muted)
             if let reason = ExtensionStore.blockReason(entry: entry) {
                 Text(reason).font(.caption).foregroundStyle(.orange)
             } else if extensions.isInstalled(id: entry.id) {
                 Text("インストール済みです。").font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.muted)
             } else {
                 if !entry.auditVerified {
                     Text("未監査の拡張機能です。内容を確認のうえ追加してください。")
@@ -376,10 +385,10 @@ struct ExtensionsPanel: View {
                 .disabled(busy)
             }
             Text("background・通信遮断系は未対応です。")
-                .font(.caption2).foregroundStyle(.secondary)
+                .font(.caption2).foregroundStyle(palette.muted)
         }
         .padding(10)
-        .background(Color.white.opacity(0.75),
+        .background(palette.tileBackground,
                     in: RoundedRectangle(cornerRadius: 8))
     }
 
@@ -435,6 +444,7 @@ struct ExtensionPageView: UIViewRepresentable {
 
 /// ウィジェット追加パネルです。内蔵9種と Hub（公式／コミュニティ）。
 struct WidgetPickerPanel: View {
+    @Environment(\.panelPalette) private var palette
     @EnvironmentObject private var store: BrowserStore
     var onClose: () -> Void
     @State private var hubEntries: [HubEntry] = []
@@ -446,7 +456,7 @@ struct WidgetPickerPanel: View {
         VStack(spacing: 12) {
             PanelHeader(title: "ウィジェット", onClose: onClose)
             if let message {
-                Text(message).font(.caption).foregroundStyle(.white)
+                Text(message).font(.caption).foregroundStyle(palette.text)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             ScrollView {
@@ -462,7 +472,7 @@ struct WidgetPickerPanel: View {
 
     private var builtinSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("公式").font(.subheadline.bold()).foregroundStyle(.white)
+            Text("公式").font(.subheadline.bold()).foregroundStyle(palette.text)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 8)],
                       spacing: 8) {
                 ForEach(WidgetCatalog.builtinDefinitions, id: \.type) { definition in
@@ -478,11 +488,11 @@ struct WidgetPickerPanel: View {
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
-                        .background(Color.white.opacity(0.88),
+                        .background(palette.tileBackground,
                                     in: RoundedRectangle(cornerRadius: 8))
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(palette.text)
                 }
             }
         }
@@ -490,20 +500,21 @@ struct WidgetPickerPanel: View {
 
     private var hubSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Hubから追加").font(.subheadline.bold()).foregroundStyle(.white)
+            Text("Hubから追加").font(.subheadline.bold()).foregroundStyle(palette.text)
             HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                Image(systemName: "magnifyingglass").foregroundStyle(palette.muted)
                 TextField("ウィジェットを検索", text: $query)
                     .autocorrectionDisabled()
+                    .foregroundStyle(palette.text)
             }
             .padding(.horizontal, 12).frame(height: 38)
-            .background(Color.white.opacity(0.92), in: Capsule())
+            .background(palette.tileBackground, in: Capsule())
             ForEach(hubEntries.filter { $0.matches(query: query) }) { entry in
                 VStack(alignment: .leading, spacing: 4) {
                     HubEntryCard(entry: entry)
                     HStack {
                         Text(entry.originLabel).font(.caption2)
-                            .foregroundStyle(.white.opacity(0.85))
+                            .foregroundStyle(palette.muted)
                         Spacer()
                         if let reason = WidgetCatalog.blockReason(entry: entry) {
                             Text(reason).font(.caption2).foregroundStyle(.orange)
@@ -512,7 +523,7 @@ struct WidgetPickerPanel: View {
                                 Task { await addHubWidget(entry) }
                             }
                             .font(.caption.bold())
-                            .foregroundStyle(.white)
+                            .foregroundStyle(palette.text)
                             .disabled(busy)
                         }
                     }

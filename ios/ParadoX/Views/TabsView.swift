@@ -4,6 +4,7 @@ import SwiftUI
 /// 長押しドラッグで並び替え・セクション変更・左右端でモード変更が
 /// できる自前 UI にしています（Android 版に合わせた操作です）。
 struct TabsView: View {
+    @Environment(\.panelPalette) private var palette
     @EnvironmentObject private var store: BrowserStore
     var onClose: () -> Void = {}
     @State private var mode: BrowserMode = .normal
@@ -19,10 +20,10 @@ struct TabsView: View {
         ZStack {
             VStack(spacing: 12) {
                 HStack {
-                    Text("タブ").font(.headline).foregroundStyle(.white)
+                    Text("タブ").font(.headline).foregroundStyle(palette.text)
                     Spacer()
                     Button("閉じる") { onClose() }
-                        .foregroundStyle(.white)
+                        .foregroundStyle(palette.text)
                 }
                 modePicker
                 searchField
@@ -61,10 +62,11 @@ struct TabsView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
                         .background(mode == candidate
-                                    ? Color.white.opacity(0.35)
-                                    : Color.white.opacity(0.12),
+                                    ? store.colorTheme.accent
+                                    : palette.tileBackground,
                                     in: Capsule())
-                        .foregroundStyle(.white)
+                        .foregroundStyle(mode == candidate
+                                         ? Color.white : palette.text)
                 }
                 .buttonStyle(.plain)
             }
@@ -73,20 +75,21 @@ struct TabsView: View {
 
     private var searchField: some View {
         HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            Image(systemName: "magnifyingglass").foregroundStyle(palette.muted)
             TextField("タブを検索", text: $searchText)
+                .foregroundStyle(palette.text)
                 .autocorrectionDisabled()
             if !searchText.isEmpty {
                 Button { searchText = "" } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.muted)
                 }
                 .buttonStyle(.plain)
             }
         }
         .padding(.horizontal, 12)
         .frame(height: 38)
-        .background(Color.white.opacity(0.92), in: Capsule())
+        .background(palette.tileBackground, in: Capsule())
     }
 
     private var isSearching: Bool {
@@ -138,13 +141,13 @@ struct TabsView: View {
                         Text("今開いている")
                             .font(.caption2.bold())
                             .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(Color.white.opacity(0.25), in: Capsule())
+                            .background(palette.tileBackground, in: Capsule())
                     }
                     Spacer()
                     Text("\(sectionTabs.count) タブ").font(.caption)
-                        .foregroundStyle(.white.opacity(0.75))
+                        .foregroundStyle(palette.muted)
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(palette.text)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -169,9 +172,9 @@ struct TabsView: View {
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Image(systemName: tab.mode.symbolName)
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(palette.muted)
                 Text(store.section(id: tab.sectionID)?.name ?? "")
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    .font(.caption).foregroundStyle(palette.muted).lineLimit(1)
                 Spacer()
                 Button {
                     withAnimation(.easeInOut(duration: 0.1)) {
@@ -179,7 +182,7 @@ struct TabsView: View {
                     }
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.body).foregroundStyle(.secondary)
+                        .font(.body).foregroundStyle(palette.muted)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
@@ -191,7 +194,7 @@ struct TabsView: View {
                 .font(.subheadline.weight(isActive ? .bold : .regular))
                 .lineLimit(2)
             Text(tab.currentURLString ?? "ホーム")
-                .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                .font(.caption2).foregroundStyle(palette.muted).lineLimit(1)
             if tab.mode == .temporary, let expiresAt = tab.expiresAt {
                 Text("期限: \(expiresAt.formatted(date: .abbreviated, time: .shortened))")
                     .font(.caption2).foregroundStyle(.orange)
@@ -202,7 +205,7 @@ struct TabsView: View {
         .frame(height: 110)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(isActive ? store.colorTheme.accent.opacity(0.35)
-                             : Color.white.opacity(0.85),
+                             : palette.tileBackground,
                     in: RoundedRectangle(cornerRadius: 6))
         .overlay(RoundedRectangle(cornerRadius: 6)
             .stroke(isActive ? store.colorTheme.accent : .clear, lineWidth: 2))
@@ -273,7 +276,7 @@ struct TabsView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(tab.title).font(.headline).lineLimit(1)
                     .padding(.bottom, 6)
-                Text("セクションへ移動").font(.caption).foregroundStyle(.secondary)
+                Text("セクションへ移動").font(.caption).foregroundStyle(palette.muted)
                 ForEach(store.sections(in: tab.mode)) { section in
                     popupRow(section.name,
                              checked: section.id == tab.sectionID) {
@@ -282,7 +285,7 @@ struct TabsView: View {
                     }
                 }
                 Divider().padding(.vertical, 4)
-                Text("モードへ移動").font(.caption).foregroundStyle(.secondary)
+                Text("モードへ移動").font(.caption).foregroundStyle(palette.muted)
                 ForEach(BrowserMode.allCases) { candidate in
                     popupRow(candidate.title, checked: candidate == tab.mode) {
                         store.moveTab(tab.id, toMode: candidate)
@@ -321,7 +324,7 @@ struct TabsView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(.primary)
+        .foregroundStyle(palette.text)
     }
 
     private func newTabCard(section: BrowserSection) -> some View {
@@ -333,10 +336,10 @@ struct TabsView: View {
                 Image(systemName: "plus").font(.title2)
                 Text("新しいタブ").font(.caption)
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(palette.text)
             .frame(height: 110)
             .frame(maxWidth: .infinity)
-            .background(Color.white.opacity(0.15),
+            .background(palette.tileBackground,
                         in: RoundedRectangle(cornerRadius: 6))
         }
         .buttonStyle(.plain)

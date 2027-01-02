@@ -29,6 +29,10 @@ struct AddressTextField: UIViewRepresentable {
             return style
         }()
         field.textColor = .black
+        // 白いカプセル地のため、ダーク外観でも薄くならないよう固定します。
+        field.attributedPlaceholder = NSAttributedString(
+            string: placeholder,
+            attributes: [.foregroundColor: UIColor.black.withAlphaComponent(0.45)])
         field.tintColor = .systemBlue
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
