@@ -288,11 +288,12 @@ struct BookmarkBarView: View {
                 .background(palette.tileBackground,
                             in: RoundedRectangle(cornerRadius: 10))
             }
-            .buttonStyle(.plain)
-            .onLongPressGesture {
-                store.newTab(urlString: bookmark.urlString)
-                onClose()
-            }
+            .simultaneousGesture(
+                LongPressGesture(minimumDuration: 0.4)
+                    .onEnded { _ in
+                        store.newTab(urlString: bookmark.urlString)
+                        onClose()
+                    })
         case .suggestion(let suggestion):
             Button {
                 open(urlString: suggestion.urlString)
@@ -317,9 +318,9 @@ struct BookmarkBarView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("よく使う: \(suggestion.title)")
-            .onLongPressGesture {
-                actionSuggestion = suggestion
-            }
+            .simultaneousGesture(
+                LongPressGesture(minimumDuration: 0.4)
+                    .onEnded { _ in actionSuggestion = suggestion })
         }
     }
 

@@ -23,6 +23,10 @@ struct BrowserView: View {
     @State private var showingFind = false
     @State private var showingBookmarkBar = false
     @State private var edgeSwipeOffset: CGFloat = 0
+    @State private var clearingAddress = false
+    @State private var showingZoom = false
+    @State private var zoomValue: Double = 1
+    @State private var zoomOriginal: Double = 1
     @State private var screenshotItem: ScreenshotItem?
     @State private var toast: String?
 
@@ -86,12 +90,13 @@ struct BrowserView: View {
             if showingModePopup { modePopup }
             if showingTabButtonPopup { tabButtonPopup }
             if showingFind { findBar }
+            if showingZoom { zoomPanel }
             if showingBookmarkBar {
                 BookmarkBarView(
                     onClose: { showingBookmarkBar = false },
                     onArchive: { archiveMemo = ""; showingArchiveMemo = true },
                     onScreenshot: { takeScreenshot() },
-                    onZoom: { cycleZoom() })
+                    onZoom: { openZoomPanel() })
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             panelOverlay
@@ -119,6 +124,7 @@ struct BrowserView: View {
             }
         }
         .animation(.easeOut(duration: 0.22), value: showingBookmarkBar)
+        .animation(.easeOut(duration: 0.22), value: showingZoom)
         .sheet(isPresented: $showingTree) { TreeView() }
         .sheet(item: $screenshotItem) { item in
             ShareSheet(items: [item.image])
@@ -185,9 +191,17 @@ struct BrowserView: View {
             if !addressFocused { syncAddressText() }
         }
         .onChange(of: addressFocused) { _, focused in
-            // 編集を終えたら、打ちかけの文字列は捨てて現在のURLに戻します
-            // （表示はタイトルのみに戻ります）。
-            if !focused { syncAddressText() }
+            if !focused {
+                if clearingAddress {
+                    // 全消しボタンで一瞬外れただけなので編集を続けます。
+                    addressFocused = true
+                    addressText = ""
+                } else {
+                    // 編集を終えたら、打ちかけの文字列は捨てて
+                    // 現在のURLに戻します（表示はタイトルのみに戻ります）。
+                    syncAddressText()
+                }
+            }
         }
         .onAppear {
             syncAddressText()
@@ -377,6 +391,15 @@ struct BrowserView: View {
 
     // MARK: - 下部固定バー
 
+    /// タップと長押しを排他的に受けるジェスチャーです。
+    private func tapOrLongPress(tap: @escaping () -> Void,
+                                longPress: @escaping () -> Void)
+        -> some Gesture {
+        LongPressGesture(minimumDuration: 0.4)
+            .onEnded { _ in longPress() }
+            .exclusively(before: TapGesture().onEnded { tap() })
+    }
+
     private var bottomBar: some View {
         HStack(spacing: 6) {
             Button {
@@ -410,28 +433,32 @@ struct BrowserView: View {
 
             addressField
 
-            Button {
-                store.newTab()
-            } label: {
-                Image(systemName: "plus")
-                    .frame(width: 34, height: 38)
-            }
-            .accessibilityLabel("新しいタブ")
+            // Button に onLongPressGesture を付けると Button 側の
+            // ジェスチャーに負けて長押しが効かないため、タップと
+            // 長押しを排他ジェスチャーで受けます。
+            Image(systemName: "plus")
+                .frame(width: 34, height: 38)
+                .contentShape(Rectangle())
+                .gesture(tapOrLongPress(
+                    tap: { store.newTab() },
+                    longPress: { showingTabButtonPopup = true }))
+                .accessibilityLabel("新しいタブ")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { store.newTab() }
 
-            Button {
-                showingTabs = true
-            } label: {
-                Text("\(store.tabs(in: store.activeMode).count)")
-                    .font(.subheadline.bold())
-                    .frame(width: 34, height: 38)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6)
-                            .stroke(.white.opacity(0.8), lineWidth: 1.5))
-            }
-            .accessibilityLabel("タブ一覧")
-            // 長押しで新しいタブ／現在のタブを閉じる自前ポップアップを
-            // 出します。タップは従来通りタブ一覧を開きます。
-            .onLongPressGesture { showingTabButtonPopup = true }
+            Text("\(store.tabs(in: store.activeMode).count)")
+                .font(.subheadline.bold())
+                .frame(width: 34, height: 38)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6)
+                        .stroke(.white.opacity(0.8), lineWidth: 1.5))
+                .contentShape(Rectangle())
+                .gesture(tapOrLongPress(
+                    tap: { showingTabs = true },
+                    longPress: { showingTabButtonPopup = true }))
+                .accessibilityLabel("タブ一覧")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { showingTabs = true }
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 8)
@@ -453,17 +480,33 @@ struct BrowserView: View {
                     store.navigateActiveTab(toInput: addressText)
                     addressFocused = false
                 })
-            Button {
-                store.reloadOrStopActiveTab()
-            } label: {
-                Image(systemName: isLoadingActiveTab ? "xmark" : "arrow.clockwise")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.black.opacity(0.65))
-                    .frame(width: 32, height: 38)
+            if addressFocused {
+                // 編集中は再読み込みの代わりに全消しバツを出します。
+                Button {
+                    clearingAddress = true
+                    addressText = ""
+                    DispatchQueue.main.async { clearingAddress = false }
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.black.opacity(0.45))
+                        .frame(width: 32, height: 38)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("入力内容を全消し")
+            } else {
+                Button {
+                    store.reloadOrStopActiveTab()
+                } label: {
+                    Image(systemName: isLoadingActiveTab ? "xmark" : "arrow.clockwise")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.black.opacity(0.65))
+                        .frame(width: 32, height: 38)
+                }
+                .buttonStyle(.plain)
+                .disabled(!isLoadingActiveTab && store.activeTab?.currentURLString == nil)
+                .accessibilityLabel(isLoadingActiveTab ? "読み込みを停止" : "再読み込み")
             }
-            .buttonStyle(.plain)
-            .disabled(!isLoadingActiveTab && store.activeTab?.currentURLString == nil)
-            .accessibilityLabel(isLoadingActiveTab ? "読み込みを停止" : "再読み込み")
         }
         .padding(.leading, 12)
         .padding(.trailing, 2)
@@ -645,7 +688,7 @@ struct BrowserView: View {
         case .translate:
             showToast("翻訳は未対応です")
         case .zoom:
-            cycleZoom()
+            openZoomPanel()
         case .findInPage:
             showingFind = true
         case .settings, .theme:
@@ -773,13 +816,86 @@ struct BrowserView: View {
         }
     }
 
-    private func cycleZoom() {
+    /// ズームパネルを開きます。開いた時点の倍率を覚えておき、
+    /// キャンセルで元の倍率に戻します。
+    private func openZoomPanel() {
         guard let tab = store.activeTab else { return }
-        let webView = store.webView(for: tab)
-        let next: CGFloat = webView.pageZoom < 1.25 ? 1.25
-            : webView.pageZoom < 1.5 ? 1.5 : 1.0
-        webView.pageZoom = next
-        showToast("ズーム \(Int(next * 100))%")
+        zoomOriginal = Double(store.webView(for: tab).pageZoom)
+        zoomValue = zoomOriginal
+        showingZoom = true
+    }
+
+    private func applyZoom(_ value: Double) {
+        zoomValue = value
+        guard let tab = store.activeTab else { return }
+        store.webView(for: tab).pageZoom = CGFloat(value)
+    }
+
+    /// 画面下のズーム倍率設定です。スライダーと倍率ボタンで選び、
+    /// キャンセルで元の倍率に戻して閉じます。
+    private var zoomPanel: some View {
+        VStack {
+            Spacer()
+            VStack(spacing: 12) {
+                HStack {
+                    Text("ズーム").font(.headline)
+                    Spacer()
+                    Text("\(Int((zoomValue * 100).rounded()))%")
+                        .font(.headline.monospacedDigit())
+                }
+                Slider(value: Binding(
+                    get: { zoomValue },
+                    set: { applyZoom($0) }),
+                       in: 0.5...2.0, step: 0.05)
+                HStack(spacing: 8) {
+                    ForEach([0.5, 0.75, 1.0, 1.25, 1.5, 2.0],
+                            id: \.self) { preset in
+                        Button("\(Int(preset * 100))%") {
+                            applyZoom(preset)
+                        }
+                        .font(.caption.bold())
+                        .padding(.horizontal, 10).padding(.vertical, 8)
+                        .background(abs(zoomValue - preset) < 0.001
+                                    ? store.colorTheme.accent
+                                    : Color.white.opacity(0.15),
+                                    in: RoundedRectangle(cornerRadius: 6))
+                        .foregroundStyle(.white)
+                        .buttonStyle(.plain)
+                    }
+                }
+                HStack(spacing: 12) {
+                    Button("キャンセル") {
+                        applyZoom(zoomOriginal)
+                        showingZoom = false
+                    }
+                    .font(.subheadline.bold())
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(Color.white.opacity(0.15),
+                                in: RoundedRectangle(cornerRadius: 6))
+                    .foregroundStyle(.white)
+                    .buttonStyle(.plain)
+                    Button("完了") {
+                        showingZoom = false
+                        showToast("ズーム \(Int((zoomValue * 100).rounded()))%")
+                    }
+                    .font(.subheadline.bold())
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(store.colorTheme.accent,
+                                in: RoundedRectangle(cornerRadius: 6))
+                    .foregroundStyle(.white)
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(16)
+            .foregroundStyle(.white)
+            .background(.black.opacity(0.55),
+                        in: RoundedRectangle(cornerRadius: 14))
+            .padding(.horizontal, 12)
+            .padding(.bottom, 76)
+        }
+        .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
     private func fillCredential(_ entry: VaultEntry) {
