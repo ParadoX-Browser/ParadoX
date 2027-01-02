@@ -1,257 +1,369 @@
 import SwiftUI
 import UIKit
 
-/// ≡ メニューです。並びは Android 版の考え方に寄せ、
-/// 未実装の項目は「準備中」と明示して無効化します。
+/// ≡ メニューです。Android 版と同じく右からスライドインする
+/// 3列タイルで、項目の並びも Android 版に合わせます。
+/// iOS 標準シートは使いません（表示側の SlideInPanel が担います）。
 struct MenuView: View {
     @EnvironmentObject private var store: BrowserStore
-    @Environment(\.dismiss) private var dismiss
-    @State private var showingSections = false
-    @State private var showingHistory = false
-    @State private var showingTerms = false
-    @State private var showingHelp = false
+    var onSelect: (MenuDestination) -> Void
+    var onClose: () -> Void
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    Button {
-                        store.toggleBookmarkForActiveTab()
-                        dismiss()
-                    } label: {
-                        Label(bookmarkMenuTitle, systemImage: "bookmark")
-                    }
-                    .disabled(store.activeTab?.currentURLString == nil)
-
-                    Button {
-                        showingSections = true
-                    } label: {
-                        Label("セクション", systemImage: "square.grid.2x2")
-                    }
-
-                    Button {
-                        showingHistory = true
-                    } label: {
-                        Label("履歴", systemImage: "clock.arrow.circlepath")
-                    }
+        VStack(spacing: 10) {
+            SlideInPanelTileGrid {
+                tile(mark: "Aあ", title: "翻訳") { onSelect(.translate) }
+                tile(systemImage: "magnifyingglass", title: "ズーム") {
+                    onSelect(.zoom)
                 }
-
-                Section("テーマ") {
-                    Picker("カラーテーマ", selection: $store.colorTheme) {
-                        ForEach(ColorTheme.allCases) { theme in
-                            Text(theme.title).tag(theme)
-                        }
-                    }
-                    Picker("表示", selection: $store.appearance) {
-                        ForEach(AppearanceChoice.allCases) { choice in
-                            Text(choice.title).tag(choice)
-                        }
-                    }
+                tile(systemImage: "doc.text.magnifyingglass",
+                     title: "ページ内検索") { onSelect(.findInPage) }
+                tile(systemImage: "gearshape", title: "設定") {
+                    onSelect(.settings)
                 }
-                .onChange(of: store.colorTheme) { _, _ in store.save() }
-                .onChange(of: store.appearance) { _, _ in store.save() }
-
-                Section {
-                    Label("同期（準備中）", systemImage: "arrow.triangle.2.circlepath")
-                        .foregroundStyle(.secondary)
-                    Label("パスワード（準備中）", systemImage: "key")
-                        .foregroundStyle(.secondary)
-                    Label("書庫（準備中）", systemImage: "books.vertical")
-                        .foregroundStyle(.secondary)
-                    Label("ダウンロード（準備中）", systemImage: "arrow.down.circle")
-                        .foregroundStyle(.secondary)
+                tile(systemImage: "circle.lefthalf.filled", title: "テーマ") {
+                    onSelect(.theme)
                 }
-
-                Section {
-                    Button {
-                        store.tutorialRequested = true
-                        dismiss()
-                    } label: {
-                        Label("チュートリアル", systemImage: "graduationcap")
-                    }
-                    Button {
-                        showingTerms = true
-                    } label: {
-                        Label("利用規約・プライバシーポリシー", systemImage: "doc.text")
-                    }
-                    LabeledContent("バージョン", value: versionLabel)
+                tile(systemImage: "clock.arrow.circlepath", title: "履歴") {
+                    onSelect(.history)
                 }
-
-                Section {
-                    Button {
-                        showingHelp = true
-                    } label: {
-                        Label("ヘルプ・問い合わせ", systemImage: "questionmark.circle")
-                    }
+                tile(systemImage: "star", title: "ブックマーク") {
+                    store.toggleBookmarkForActiveTab()
+                    onClose()
+                }
+                tile(systemImage: "books.vertical", title: "書庫へ") {
+                    onSelect(.archiveCurrent)
+                }
+                tile(systemImage: "square.grid.2x2", title: "セクション") {
+                    onSelect(.sections)
+                }
+                tile(systemImage: "arrow.triangle.2.circlepath",
+                     title: "同期設定") { onSelect(.sync) }
+                tile(systemImage: "arrow.down.circle", title: "ダウンロード") {
+                    onSelect(.downloads)
+                }
+                tile(systemImage: "key", title: "パスワード") {
+                    onSelect(.vault)
+                }
+                tile(systemImage: "magnifyingglass", title: "書庫・タブ検索") {
+                    onSelect(.librarySearch)
+                }
+                tile(systemImage: "puzzlepiece.extension", title: "拡張機能") {
+                    onSelect(.extensions)
+                }
+                tile(mark: "？", title: "チュートリアル") {
+                    onSelect(.tutorial)
                 }
             }
-            .navigationTitle("メニュー")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("閉じる") { dismiss() }
-                }
+            Spacer(minLength: 0)
+            Button {
+                onSelect(.help)
+            } label: {
+                Label("ヘルプ・問い合わせ", systemImage: "questionmark.circle")
+                    .font(.subheadline)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 10)
+                    .foregroundStyle(.white)
             }
-            .sheet(isPresented: $showingSections) {
-                SectionsView()
-            }
-            .sheet(isPresented: $showingHistory) {
-                HistoryView()
-            }
-            .sheet(isPresented: $showingTerms) {
-                TermsView()
-            }
-            .sheet(isPresented: $showingHelp) {
-                HelpContactView()
-            }
+            .buttonStyle(.plain)
+            Text("ParadoX \(versionLabel)")
+                .font(.caption2)
+                .foregroundStyle(.white.opacity(0.65))
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .padding(12)
+    }
+
+    private func tile(systemImage: String, title: String,
+                      action: @escaping () -> Void) -> some View {
+        SlideInPanelTile(systemImage: systemImage, title: title,
+                         theme: store.colorTheme, action: action)
+    }
+
+    private func tile(mark: String, title: String,
+                      action: @escaping () -> Void) -> some View {
+        SlideInPanelTile(mark: mark, title: title,
+                         theme: store.colorTheme, action: action)
     }
 
     private var versionLabel: String {
-        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+        let build = Bundle.main.object(
+            forInfoDictionaryKey: "CFBundleVersion") as? String
         if let build, !build.isEmpty {
             return "\(BrowserStore.displayVersion) (\(build))"
         }
         return BrowserStore.displayVersion
     }
-
-    private var bookmarkMenuTitle: String {
-        guard let urlString = store.activeTab?.currentURLString else {
-            return "ブックマーク"
-        }
-        return store.isBookmarked(urlString: urlString)
-            ? "ブックマークを解除"
-            : "ブックマークに追加"
-    }
 }
 
-struct HistoryView: View {
+enum MenuDestination {
+    case translate, zoom, findInPage, settings, theme, history
+    case archiveCurrent, sections, sync, downloads, vault
+    case librarySearch, extensions, tutorial, help
+}
+
+/// 履歴パネルです。
+struct HistoryPanel: View {
     @EnvironmentObject private var store: BrowserStore
-    @Environment(\.dismiss) private var dismiss
+    var onClose: () -> Void
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if store.history.isEmpty {
-                    ContentUnavailableView(
-                        "履歴はまだありません",
-                        systemImage: "clock.arrow.circlepath",
-                        description: Text("通常モードで開いたページがここに残ります。"))
-                } else {
-                    List(store.history) { entry in
-                        Button {
-                            if let tab = store.activeTab {
-                                store.open(urlString: entry.urlString, in: tab)
+        VStack(spacing: 12) {
+            HStack {
+                Text("履歴").font(.headline).foregroundStyle(.white)
+                Spacer()
+                Button("削除") { store.clearHistory() }
+                    .font(.subheadline.bold()).foregroundStyle(.white)
+                    .disabled(store.history.isEmpty)
+                Button("閉じる") { onClose() }.foregroundStyle(.white)
+            }
+            if store.history.isEmpty {
+                Text("履歴はまだありません。").foregroundStyle(.white.opacity(0.8))
+                Spacer()
+            } else {
+                ScrollView {
+                    VStack(spacing: 8) {
+                        ForEach(store.history) { entry in
+                            Button {
+                                if let tab = store.activeTab {
+                                    store.open(urlString: entry.urlString,
+                                               in: tab)
+                                }
+                                onClose()
+                            } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(entry.title.isEmpty
+                                         ? entry.urlString : entry.title)
+                                        .font(.subheadline.bold()).lineLimit(1)
+                                    Text(entry.urlString).font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(10)
+                                .background(Color.white.opacity(0.88),
+                                            in: RoundedRectangle(cornerRadius: 8))
+                                .contentShape(Rectangle())
                             }
-                            dismiss()
-                        } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(entry.title.isEmpty ? entry.urlString : entry.title)
-                                    .lineLimit(1)
-                                Text(entry.urlString)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(.primary)
                         }
                     }
                 }
             }
-            .navigationTitle("履歴")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("履歴を消去", role: .destructive) {
-                        store.clearHistory()
-                    }
-                    .disabled(store.history.isEmpty)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("閉じる") { dismiss() }
-                }
-            }
         }
+        .padding(16)
     }
 }
 
-struct TermsView: View {
-    @Environment(\.dismiss) private var dismiss
+/// 書庫・タブ検索パネルです。
+struct LibrarySearchPanel: View {
+    @EnvironmentObject private var store: BrowserStore
+    var onClose: () -> Void
+    @State private var query = ""
 
     var body: some View {
-        NavigationStack {
+        VStack(spacing: 12) {
+            PanelHeader(title: "書庫・タブ検索", onClose: onClose)
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("検索", text: $query).autocorrectionDisabled()
+            }
+            .padding(.horizontal, 12).frame(height: 38)
+            .background(Color.white.opacity(0.92), in: Capsule())
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    sectionTitle("タブ")
+                    ForEach(matchingTabs) { tab in
+                        row(title: tab.title,
+                            subtitle: tab.currentURLString ?? "ホーム") {
+                            store.selectTab(tab)
+                            onClose()
+                        }
+                    }
+                    sectionTitle("書庫")
+                    ForEach(matchingArchive) { item in
+                        row(title: item.title, subtitle: item.host) {
+                            if let tab = store.activeTab {
+                                store.open(urlString: item.urlString, in: tab)
+                            }
+                            onClose()
+                        }
+                    }
+                    sectionTitle("ブックマーク")
+                    ForEach(matchingBookmarks) { bookmark in
+                        row(title: bookmark.title, subtitle: bookmark.host) {
+                            if let tab = store.activeTab {
+                                store.open(urlString: bookmark.urlString,
+                                           in: tab)
+                            }
+                            onClose()
+                        }
+                    }
+                }
+            }
+        }
+        .padding(16)
+    }
+
+    private func sectionTitle(_ title: String) -> some View {
+        Text(title).font(.subheadline.bold()).foregroundStyle(.white)
+    }
+
+    private func row(title: String, subtitle: String,
+                     action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.bold()).lineLimit(1)
+                Text(subtitle).font(.caption)
+                    .foregroundStyle(.secondary).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(10)
+            .background(Color.white.opacity(0.88),
+                        in: RoundedRectangle(cornerRadius: 8))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.primary)
+    }
+
+    private var normalizedQuery: String {
+        query.trimmingCharacters(in: .whitespaces).lowercased()
+    }
+
+    private func matches(_ fields: [String]) -> Bool {
+        normalizedQuery.isEmpty
+            || fields.contains { $0.lowercased().contains(normalizedQuery) }
+    }
+
+    private var matchingTabs: [BrowserTab] {
+        store.tabs.filter { matches([$0.title, $0.currentURLString ?? ""]) }
+    }
+
+    private var matchingArchive: [ArchivedPage] {
+        store.archive.filter { matches([$0.title, $0.urlString, $0.memo]) }
+    }
+
+    private var matchingBookmarks: [Bookmark] {
+        store.bookmarks.filter { matches([$0.title, $0.urlString]) }
+    }
+}
+
+/// 設定・テーマパネルです。
+struct SettingsPanel: View {
+    @EnvironmentObject private var store: BrowserStore
+    var onClose: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            PanelHeader(title: "設定", onClose: onClose)
+            Text("カラーテーマ").font(.subheadline.bold())
+                .foregroundStyle(.white)
+            ForEach(ColorTheme.allCases) { theme in
+                choiceRow(theme.title, selected: store.colorTheme == theme) {
+                    store.colorTheme = theme
+                    store.save()
+                }
+            }
+            Text("表示").font(.subheadline.bold()).foregroundStyle(.white)
+            ForEach(AppearanceChoice.allCases) { choice in
+                choiceRow(choice.title, selected: store.appearance == choice) {
+                    store.appearance = choice
+                    store.save()
+                }
+            }
+            Spacer()
+            Text("ParadoX \(BrowserStore.displayVersion)")
+                .font(.caption).foregroundStyle(.white.opacity(0.7))
+        }
+        .padding(16)
+    }
+
+    private func choiceRow(_ title: String, selected: Bool,
+                           action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(title)
+                Spacer()
+                if selected { Image(systemName: "checkmark") }
+            }
+            .padding(12)
+            .background(Color.white.opacity(0.88),
+                        in: RoundedRectangle(cornerRadius: 8))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.primary)
+    }
+}
+
+/// 利用規約パネルです。
+struct TermsPanel: View {
+    var onClose: () -> Void
+    var body: some View {
+        VStack(spacing: 12) {
+            PanelHeader(title: Terms.title, onClose: onClose)
             ScrollView {
                 Text(Terms.body)
                     .font(.footnote)
+                    .foregroundStyle(.white)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding()
-            }
-            .navigationTitle(Terms.title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("閉じる") { dismiss() }
-                }
             }
         }
+        .padding(16)
     }
 }
 
-/// ヘルプ・問い合わせです。PC 版と同じくメニューの一番下に置き、
-/// 既定メーラーで paradoxbrowser@gmail.com 宛ての下書きを開きます。
-/// メーラーを開けない場合は、宛先をコピーできる形で表示します。
-struct HelpContactView: View {
-    @Environment(\.dismiss) private var dismiss
+/// ヘルプ・問い合わせパネルです。既定メーラーで下書きを開きます。
+struct HelpContactPanel: View {
+    var onClose: () -> Void
     @State private var mailOpenFailed = false
     @State private var copied = false
-
     private static let contactAddress = "paradoxbrowser@gmail.com"
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    Text("不具合のご報告やご意見は、メールでお寄せください。件名と本文のひな形を用意しますので、内容をご記入のうえ送信してください。")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    Button {
-                        openMailer()
-                    } label: {
-                        Label("メールで問い合わせる", systemImage: "envelope")
-                    }
-                }
-
-                Section("宛先") {
-                    LabeledContent("メールアドレス", value: Self.contactAddress)
-                    Button {
-                        UIPasteboard.general.string = Self.contactAddress
-                        copied = true
-                    } label: {
-                        Label(copied ? "コピーしました" : "アドレスをコピー",
-                              systemImage: copied ? "checkmark" : "doc.on.doc")
-                    }
-                    if mailOpenFailed {
-                        Text("メールアプリを開けませんでした。お手数ですが、上記のアドレス宛てに直接お送りください。")
-                            .font(.footnote)
-                            .foregroundStyle(.orange)
-                    }
-                }
-
-                Section {
-                    LabeledContent("バージョン", value: versionLabel)
-                }
+        VStack(alignment: .leading, spacing: 12) {
+            PanelHeader(title: "ヘルプ・問い合わせ", onClose: onClose)
+            Text("不具合のご報告やご意見は、メールでお寄せください。件名と本文のひな形を用意しますので、内容をご記入のうえ送信してください。")
+                .font(.footnote).foregroundStyle(.white.opacity(0.85))
+            Button {
+                openMailer()
+            } label: {
+                Label("メールで問い合わせる", systemImage: "envelope")
+                    .font(.subheadline.bold())
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(Color.white.opacity(0.25),
+                                in: RoundedRectangle(cornerRadius: 8))
+                    .foregroundStyle(.white)
             }
-            .navigationTitle("ヘルプ・問い合わせ")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("閉じる") { dismiss() }
-                }
+            .buttonStyle(.plain)
+            Text(Self.contactAddress).font(.subheadline)
+                .foregroundStyle(.white)
+            Button {
+                UIPasteboard.general.string = Self.contactAddress
+                copied = true
+            } label: {
+                Label(copied ? "コピーしました" : "アドレスをコピー",
+                      systemImage: copied ? "checkmark" : "doc.on.doc")
+                    .foregroundStyle(.white)
             }
+            .buttonStyle(.plain)
+            if mailOpenFailed {
+                Text("メールアプリを開けませんでした。お手数ですが、上記のアドレス宛てに直接お送りください。")
+                    .font(.footnote).foregroundStyle(.orange)
+            }
+            Spacer()
+            Text("ParadoX \(versionLabel)")
+                .font(.caption).foregroundStyle(.white.opacity(0.7))
         }
+        .padding(16)
     }
 
     private var versionLabel: String {
-        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+        let build = Bundle.main.object(
+            forInfoDictionaryKey: "CFBundleVersion") as? String
         if let build, !build.isEmpty {
             return "\(BrowserStore.displayVersion) (\(build))"
         }
@@ -272,14 +384,10 @@ struct HelpContactView: View {
             return
         }
         UIApplication.shared.open(url, options: [:]) { success in
-            DispatchQueue.main.async {
-                mailOpenFailed = !success
-            }
+            DispatchQueue.main.async { mailOpenFailed = !success }
         }
     }
 
-    /// 本文のひな形です。個人情報は含めず、端末の種類と
-    /// iOS バージョンだけを自動で記入します。
     private var bodyTemplate: String {
         let device = UIDevice.current
         return """

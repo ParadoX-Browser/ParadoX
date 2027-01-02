@@ -1,0 +1,823 @@
+import Compression
+import CryptoKit
+import Foundation
+
+// 軽量な ParadoX 向け拡張機能の基盤です。Chrome 拡張の完全互換は
+// 目指さず、popup／options ページの表示と content script 相当
+// （対象サイトへの JS 注入）が成立する範囲を扱います。
+// background／service worker、通信遮断（declarativeNetRequest 等）、
+// chrome.* API 全般、window.paradox 橋は未対応で、確認画面用の
+// 警告として明示します。判定と上限は Android 版に合わせます。
+// インストール済み拡張とその保存データは端末内のみで、同期しません。
+
+/// 拡張機能まわりのエラーです。未対応範囲はここで正直に返します。
+enum ExtensionStoreError: Error, LocalizedError, Equatable {
+    case blocked(String)
+    case hashMismatch
+    case invalidExtensionID
+    case invalidManifest(String)
+    case unsupportedZip(String)
+    case unsafePath(String)
+    case tooLarge(String)
+    case notInstalled(String)
+    case disabled(String)
+    case noPage(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .blocked(let reason): return reason
+        case .hashMismatch:
+            return "zipのハッシュが一致しません。中止しました"
+        case .invalidExtensionID: return "拡張機能IDが不正です"
+        case .invalidManifest(let reason): return reason
+        case .unsupportedZip(let reason): return reason
+        case .unsafePath: return "不正なファイル名を含みます"
+        case .tooLarge(let reason): return reason
+        case .notInstalled: return "インストールされていません"
+        case .disabled: return "無効になっている拡張機能です"
+        case .noPage: return "表示できるページがありません"
+        }
+    }
+}
+
+/// zip アーカイブの読み取りです。外部依存なしで、無圧縮（stored）と
+/// DEFLATE（方式 8、Apple 標準の Compression フレームワーク）だけを
+/// 扱います。zip64、暗号化、その他の圧縮方式は未対応として返します。
+struct ZipArchive {
+    struct Entry: Hashable, Sendable {
+        var name: String
+        var method: UInt16
+        var compressedSize: Int
+        var uncompressedSize: Int
+        var localHeaderOffset: Int
+        var isDirectory: Bool { name.hasSuffix("/") }
+    }
+
+    let entries: [Entry]
+    private let data: Data
+
+    /// Android 版と同じ上限です。
+    static let maxEntryCount = 2000
+    static let maxTotalUncompressedBytes = 64 * 1024 * 1024
+
+    init(data: Data) throws {
+        self.data = data
+        self.entries = try ZipArchive.readCentralDirectory(data: data)
+    }
+
+    private static func readCentralDirectory(data: Data) throws -> [Entry] {
+        let bytes = [UInt8](data)
+        guard bytes.count >= 22 else {
+            throw ExtensionStoreError.unsupportedZip("zipの形式ではありません")
+        }
+        // 終端レコード（EOCD）を末尾から探します。コメントは最大 64KB です。
+        var eocdOffset: Int?
+        let searchStart = max(0, bytes.count - 22 - 65536)
+        var offset = bytes.count - 22
+        while offset >= searchStart {
+            if bytes[offset] == 0x50, bytes[offset + 1] == 0x4B,
+               bytes[offset + 2] == 0x05, bytes[offset + 3] == 0x06 {
+                eocdOffset = offset
+                break
+            }
+            offset -= 1
+        }
+        guard let eocd = eocdOffset else {
+            throw ExtensionStoreError.unsupportedZip("zipの形式ではありません")
+        }
+        func u16(_ at: Int) throws -> Int {
+            guard at + 2 <= bytes.count else {
+                throw ExtensionStoreError.unsupportedZip("zipが壊れています")
+            }
+            return Int(bytes[at]) | (Int(bytes[at + 1]) << 8)
+        }
+        func u32(_ at: Int) throws -> Int {
+            guard at + 4 <= bytes.count else {
+                throw ExtensionStoreError.unsupportedZip("zipが壊れています")
+            }
+            return Int(bytes[at]) | (Int(bytes[at + 1]) << 8)
+                | (Int(bytes[at + 2]) << 16) | (Int(bytes[at + 3]) << 24)
+        }
+        let count = try u16(eocd + 10)
+        let directoryOffset = try u32(eocd + 16)
+        if count == 0xFFFF || directoryOffset == 0xFFFF_FFFF {
+            throw ExtensionStoreError.unsupportedZip(
+                "zip64形式は未対応です")
+        }
+        guard count <= maxEntryCount else {
+            throw ExtensionStoreError.tooLarge("ファイル数が多すぎます")
+        }
+        var entries: [Entry] = []
+        var cursor = directoryOffset
+        var totalUncompressed = 0
+        for _ in 0..<count {
+            guard try u32(cursor) == 0x0201_4B50 else {
+                throw ExtensionStoreError.unsupportedZip("zipが壊れています")
+            }
+            let flags = try u16(cursor + 8)
+            if flags & 0x0001 != 0 {
+                throw ExtensionStoreError.unsupportedZip(
+                    "暗号化されたzipは未対応です")
+            }
+            let method = UInt16(try u16(cursor + 10))
+            let compressedSize = try u32(cursor + 20)
+            let uncompressedSize = try u32(cursor + 24)
+            let nameLength = try u16(cursor + 28)
+            let extraLength = try u16(cursor + 30)
+            let commentLength = try u16(cursor + 32)
+            let localHeaderOffset = try u32(cursor + 42)
+            if compressedSize == 0xFFFF_FFFF
+                || uncompressedSize == 0xFFFF_FFFF
+                || localHeaderOffset == 0xFFFF_FFFF {
+                throw ExtensionStoreError.unsupportedZip(
+                    "zip64形式は未対応です")
+            }
+            let nameStart = cursor + 46
+            guard nameStart + nameLength <= bytes.count else {
+                throw ExtensionStoreError.unsupportedZip("zipが壊れています")
+            }
+            let name = String(
+                decoding: bytes[nameStart..<(nameStart + nameLength)],
+                as: UTF8.self).replacingOccurrences(of: "\\", with: "/")
+            totalUncompressed += uncompressedSize
+            guard totalUncompressed <= maxTotalUncompressedBytes else {
+                throw ExtensionStoreError.tooLarge("展開後が大きすぎます")
+            }
+            entries.append(Entry(
+                name: name, method: method,
+                compressedSize: compressedSize,
+                uncompressedSize: uncompressedSize,
+                localHeaderOffset: localHeaderOffset))
+            cursor = nameStart + nameLength + extraLength + commentLength
+        }
+        return entries
+    }
+
+    func entry(named name: String) -> Entry? {
+        entries.first { $0.name == name }
+    }
+
+    /// 1 ファイル分を展開して返します。
+    func data(for entry: Entry) throws -> Data {
+        let bytes = [UInt8](data)
+        let offset = entry.localHeaderOffset
+        guard offset + 30 <= bytes.count,
+              bytes[offset] == 0x50, bytes[offset + 1] == 0x4B,
+              bytes[offset + 2] == 0x03, bytes[offset + 3] == 0x04 else {
+            throw ExtensionStoreError.unsupportedZip("zipが壊れています")
+        }
+        let nameLength = Int(bytes[offset + 26])
+            | (Int(bytes[offset + 27]) << 8)
+        let extraLength = Int(bytes[offset + 28])
+            | (Int(bytes[offset + 29]) << 8)
+        let start = offset + 30 + nameLength + extraLength
+        let end = start + entry.compressedSize
+        guard start >= 0, end <= bytes.count else {
+            throw ExtensionStoreError.unsupportedZip("zipが壊れています")
+        }
+        let compressed = Data(bytes[start..<end])
+        switch entry.method {
+        case 0:
+            guard compressed.count == entry.uncompressedSize else {
+                throw ExtensionStoreError.unsupportedZip("zipが壊れています")
+            }
+            return compressed
+        case 8:
+            return try ZipArchive.inflate(
+                compressed, expectedSize: entry.uncompressedSize)
+        default:
+            throw ExtensionStoreError.unsupportedZip(
+                "未対応の圧縮方式です（方式 \(entry.method)）")
+        }
+    }
+
+    /// DEFLATE を展開します。Apple 標準の Compression の
+    /// `COMPRESSION_ZLIB` は生の DEFLATE ストリームを扱います。
+    private static func inflate(_ compressed: Data,
+                                expectedSize: Int) throws -> Data {
+        if expectedSize == 0 { return Data() }
+        guard !compressed.isEmpty else {
+            throw ExtensionStoreError.unsupportedZip(
+                "zipの展開に失敗しました")
+        }
+        var output = Data(count: expectedSize)
+        let written = output.withUnsafeMutableBytes { destination in
+            compressed.withUnsafeBytes { source in
+                compression_decode_buffer(
+                    destination.baseAddress!.assumingMemoryBound(
+                        to: UInt8.self),
+                    expectedSize,
+                    source.baseAddress!.assumingMemoryBound(to: UInt8.self),
+                    compressed.count, nil, COMPRESSION_ZLIB)
+            }
+        }
+        guard written == expectedSize else {
+            throw ExtensionStoreError.unsupportedZip(
+                "zipの展開に失敗しました")
+        }
+        return output
+    }
+}
+
+/// manifest.json の要約です。確認画面とインストールの両方で使います。
+struct ExtensionManifest: Hashable, Sendable {
+    var name: String
+    var version: String
+    var description: String
+    var manifestVersion: Int
+    var permissions: [String]
+    var optionalPermissions: [String]
+    var hostPermissions: [String]
+    var optionalHostPermissions: [String]
+    var contentScripts: [ExtensionContentScript]
+    var popup: String
+    var options: String
+    var hasBackground: Bool
+    /// manifest 全体です。未知項目も保持します。
+    var raw: [String: JSONValue]
+
+    /// manifest.json の中身から作ります。Android 版と同じ検証です
+    /// （manifest_version は 2／3、name と version が必須）。
+    init(data: Data) throws {
+        guard data.count <= 256 * 1024 else {
+            throw ExtensionStoreError.tooLarge(
+                "manifest.jsonが大きすぎます")
+        }
+        var text = String(decoding: data, as: UTF8.self)
+        text = text.replacingOccurrences(of: "\u{FEFF}", with: "")
+        let object: [String: JSONValue]
+        do {
+            object = try JSONDecoder().decode(
+                [String: JSONValue].self, from: Data(text.utf8))
+        } catch {
+            throw ExtensionStoreError.invalidManifest(
+                "manifest.jsonを読めませんでした")
+        }
+        raw = object
+        manifestVersion = Int(object["manifest_version"]?.numberValue ?? 0)
+        guard manifestVersion == 2 || manifestVersion == 3 else {
+            throw ExtensionStoreError.invalidManifest(
+                "対応していないmanifest_versionです: \(manifestVersion)")
+        }
+        name = object["name"]?.stringValue ?? ""
+        version = object["version"]?.stringValue ?? ""
+        guard !name.isEmpty, !version.isEmpty else {
+            throw ExtensionStoreError.invalidManifest(
+                "manifest.jsonにname／versionがありません")
+        }
+        description = object["description"]?.stringValue ?? ""
+        permissions = object["permissions"]?.stringArrayValue ?? []
+        optionalPermissions =
+            object["optional_permissions"]?.stringArrayValue ?? []
+        hostPermissions = object["host_permissions"]?.stringArrayValue ?? []
+        optionalHostPermissions =
+            object["optional_host_permissions"]?.stringArrayValue ?? []
+        if let scripts = object["content_scripts"]?.arrayValue {
+            contentScripts = scripts.compactMap { value in
+                guard let data = try? JSONEncoder().encode(value) else {
+                    return nil
+                }
+                return try? JSONDecoder().decode(
+                    ExtensionContentScript.self, from: data)
+            }
+        } else {
+            contentScripts = []
+        }
+        let action = object["action"]?.objectValue
+            ?? object["browser_action"]?.objectValue
+        popup = action?["default_popup"]?.stringValue ?? ""
+        var options = object["options_page"]?.stringValue ?? ""
+        if options.isEmpty {
+            options = object["options_ui"]?.objectValue?["page"]?
+                .stringValue ?? ""
+        }
+        self.options = options
+        hasBackground = object["background"] != nil
+    }
+}
+
+/// 追加前確認画面用の要約です（Android 版 `extManifestSummary` 相当）。
+struct ExtensionPermissionSummary: Hashable, Sendable {
+    /// 権限の表示ラベルです。
+    var permissions: [String]
+    /// 対象サイトです。
+    var sites: [String]
+    /// この端末では未対応の機能の警告です。
+    var warnings: [String]
+}
+
+/// ダウンロードと検証を済ませ、確認待ちのインストールです。
+/// 確認画面で許可されたら `ExtensionStore.install(prepared:)` へ渡します。
+struct PreparedExtensionInstall: Sendable {
+    var entry: HubEntry
+    var manifest: ExtensionManifest
+    var summary: ExtensionPermissionSummary
+    /// registry のハッシュと照合できたかどうかです。
+    /// ハッシュが無い掲載では false のまま進めます。
+    var hashVerified: Bool
+    var zipData: Data
+}
+
+/// popup／options ページを WKWebView で開くための情報です。
+/// `webView.loadFileURL(fileURL, allowingReadAccessTo: readAccessURL)`
+/// の形で使ってください。
+struct ExtensionPage: Hashable, Sendable {
+    var extensionID: String
+    var relativePath: String
+    var fileURL: URL
+    /// 拡張機能フォルダです。相対参照の読み込み範囲になります。
+    var readAccessURL: URL
+}
+
+/// content script 1 ファイル分の注入内容です。
+struct ExtensionScriptInjection: Hashable, Sendable {
+    var extensionID: String
+    var relativePath: String
+    /// そのまま `evaluateJavaScript` へ渡せる形です
+    /// （Android 版と同じく即時関数で包みます）。
+    var javaScript: String
+}
+
+/// 拡張機能の保存・インストール・参照を行います。
+@MainActor
+final class ExtensionStore: ObservableObject {
+    @Published private(set) var installed: [InstalledExtension] = []
+
+    /// 拡張機能フォルダの親です。配下に id ごとのフォルダと
+    /// 一覧ファイル `extensions.json` を持ちます。
+    let rootDirectory: URL
+    private let hubClient: HubClient
+
+    /// zip の取得上限です（Android 版と同じ 16MB）。
+    static let maxZipBytes = 16 * 1024 * 1024
+    /// content script 1 ファイルの上限です（Android 版と同じ 1MB）。
+    static let maxContentScriptBytes = 1024 * 1024
+
+    /// この端末では未対応の機能です。確認画面に明示してください。
+    static let unsupportedFeatures: [String] = [
+        "バックグラウンド実行（background／service worker）",
+        "通信の遮断・書き換え（declarativeNetRequest等）",
+        "chrome.* API全般",
+        "window.paradox APIの橋（統合側で未実装）",
+    ]
+
+    /// 権限の表示ラベルです（Android 版 `EXT_PERMISSION_LABELS` と同じ）。
+    static let permissionLabels: [String: String] = [
+        "paradoxRead": "ParadoXのツリー・タブ・セクションの読み取り",
+        "paradoxWrite": "ParadoXのツリー移動・タブ・セクションの操作",
+        "paradoxLibrary": "ParadoXの書庫の読み取り",
+        "paradoxBookmarks": "ParadoXのブックマークの読み取り",
+        "paradoxDownloads": "ParadoXのダウンロードの読み取り",
+        "storage": "拡張機能のデータ保存",
+        "activeTab": "現在のタブへのアクセス",
+        "declarativeNetRequest": "通信の遮断・書き換え",
+        "webRequestBlocking": "通信の遮断・書き換え",
+        "webRequest": "通信の監視",
+        "cookies": "Cookieの読み書き",
+        "tabs": "タブ一覧・URLの読み取り",
+        "history": "閲覧履歴の読み書き",
+        "bookmarks": "ブックマークの読み書き",
+        "downloads": "ダウンロードの管理",
+        "notifications": "通知の表示",
+        "scripting": "ページへのスクリプト注入",
+        "alarms": "タイマー（alarms）",
+        "background": "バックグラウンド実行",
+    ]
+
+    /// 未対応として警告する権限です（Android 版と同じ集合）。
+    static let unsupportedPermissions: Set<String> = [
+        "declarativeNetRequest", "declarativeNetRequestWithHostAccess",
+        "declarativeNetRequestFeedback", "webRequestBlocking",
+        "webRequest", "debugger", "nativeMessaging", "proxy",
+        "vpnProvider", "pageCapture", "tabCapture",
+        "desktopCapture", "browsingData", "history",
+        "bookmarks", "downloads", "notifications", "cookies",
+        "tabs", "scripting", "alarms", "contextMenus",
+        "offscreen", "sidePanel", "identity", "management",
+    ]
+
+    init(rootDirectory: URL? = nil, hubClient: HubClient = HubClient()) {
+        if let rootDirectory {
+            self.rootDirectory = rootDirectory
+        } else {
+            let base = FileManager.default.urls(
+                for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            self.rootDirectory = base
+                .appendingPathComponent("ParadoX", isDirectory: true)
+                .appendingPathComponent("Extensions", isDirectory: true)
+        }
+        self.hubClient = hubClient
+        load()
+    }
+
+    private var indexFileURL: URL {
+        rootDirectory.appendingPathComponent("extensions.json")
+    }
+
+    func load() {
+        guard let data = try? Data(contentsOf: indexFileURL),
+              let decoded = try? JSONDecoder().decode(
+                [InstalledExtension].self, from: data) else {
+            installed = []
+            return
+        }
+        installed = decoded
+    }
+
+    private func save() throws {
+        try FileManager.default.createDirectory(
+            at: rootDirectory, withIntermediateDirectories: true)
+        let data = try JSONEncoder().encode(installed)
+        try data.write(to: indexFileURL, options: [.atomic])
+    }
+
+    func `extension`(id: String) -> InstalledExtension? {
+        installed.first { $0.id == id }
+    }
+
+    func isInstalled(id: String) -> Bool {
+        `extension`(id: id) != nil
+    }
+
+    func extensionDirectory(id: String) -> URL {
+        rootDirectory.appendingPathComponent(id, isDirectory: true)
+    }
+
+    /// 拡張機能の保存データ（chrome.storage.local 相当）の置き場所です。
+    /// 削除時は一緒に消します（Android 版の `extStorage-<id>` 相当）。
+    func storageFileURL(id: String) -> URL {
+        rootDirectory
+            .appendingPathComponent("Storage", isDirectory: true)
+            .appendingPathComponent("\(id).json")
+    }
+
+    // MARK: - 確認画面用の要約
+
+    static func isHostPattern(_ value: String) -> Bool {
+        if value == "<all_urls>" { return true }
+        return value.range(
+            of: "^[a-zA-Z*][a-zA-Z0-9+.*-]*://.*",
+            options: .regularExpression) != nil
+    }
+
+    static func permissionLabel(_ name: String) -> String {
+        guard let label = permissionLabels[name] else { return name }
+        return "\(label)（\(name)）"
+    }
+
+    /// manifest から確認画面用の要約を作ります
+    /// （Android 版 `extManifestSummary` と同じ）。
+    static func permissionSummary(
+        manifest: ExtensionManifest) -> ExtensionPermissionSummary {
+        var permissions: [String] = []
+        var sites: [String] = []
+        var warnings: [String] = []
+        func collect(_ values: [String], optional: Bool) {
+            for value in values where !value.isEmpty {
+                if isHostPattern(value) {
+                    let site = (value == "<all_urls>" || value == "*://*/*")
+                        ? "すべてのサイト" : value
+                    if !sites.contains(site) { sites.append(site) }
+                } else {
+                    let label = permissionLabel(value)
+                        + (optional ? "（任意・許可されません）" : "")
+                    if !permissions.contains(label) {
+                        permissions.append(label)
+                    }
+                    if unsupportedPermissions.contains(value) {
+                        let warning = permissionLabel(value)
+                            + "はこの端末では未対応です"
+                        if !warnings.contains(warning) {
+                            warnings.append(warning)
+                        }
+                    }
+                }
+            }
+        }
+        collect(manifest.permissions, optional: false)
+        collect(manifest.optionalPermissions, optional: true)
+        collect(manifest.hostPermissions, optional: false)
+        collect(manifest.optionalHostPermissions, optional: true)
+        for script in manifest.contentScripts {
+            collect(script.matches, optional: false)
+        }
+        if manifest.hasBackground {
+            warnings.append(
+                "バックグラウンド実行（background／service worker）"
+                    + "はこの端末では未対応です")
+        }
+        return ExtensionPermissionSummary(
+            permissions: permissions, sites: sites, warnings: warnings)
+    }
+
+    /// インストールできない理由です。できる場合は nil です。
+    /// ハッシュが無い掲載は、照合なしとして確認画面で明示した上で
+    /// 進められる形にしています（Android 版はハッシュ必須です）。
+    static func blockReason(entry: HubEntry) -> String? {
+        if !entry.supportsIOS {
+            return "対応OSにiOSが含まれていないため、この端末では未対応です"
+        }
+        if !entry.download.hasPrefix("https://") {
+            return "取得先が無いためインストールできません"
+        }
+        return nil
+    }
+
+    // MARK: - インストール
+
+    /// zip を取得し、ハッシュ照合と manifest 解析まで行って
+    /// 確認待ちの状態にします。まだ端末へは書き込みません。
+    func prepareInstall(entry: HubEntry) async throws
+        -> PreparedExtensionInstall {
+        if let reason = ExtensionStore.blockReason(entry: entry) {
+            throw ExtensionStoreError.blocked(reason)
+        }
+        let zipData = try await hubClient.fetchHTTPSData(
+            urlString: entry.download, maxBytes: ExtensionStore.maxZipBytes)
+        return try prepareInstall(entry: entry, zipData: zipData)
+    }
+
+    /// 取得済み zip から確認待ちの状態を作ります。
+    func prepareInstall(entry: HubEntry, zipData: Data) throws
+        -> PreparedExtensionInstall {
+        var hashVerified = false
+        if !entry.sha256.isEmpty {
+            let digest = SHA256.hash(data: zipData)
+                .map { String(format: "%02x", $0) }.joined()
+            guard digest.lowercased() == entry.sha256.lowercased() else {
+                throw ExtensionStoreError.hashMismatch
+            }
+            hashVerified = true
+        }
+        let archive = try ZipArchive(data: zipData)
+        guard let manifestEntry = archive.entry(named: "manifest.json") else {
+            throw ExtensionStoreError.invalidManifest(
+                "manifest.jsonが見つかりません")
+        }
+        let manifest = try ExtensionManifest(
+            data: archive.data(for: manifestEntry))
+        return PreparedExtensionInstall(
+            entry: entry, manifest: manifest,
+            summary: ExtensionStore.permissionSummary(manifest: manifest),
+            hashVerified: hashVerified, zipData: zipData)
+    }
+
+    /// 確認済みのインストールを実行します。展開は一時フォルダへ行い、
+    /// 成功してから差し替えます（Android 版と同じ）。
+    @discardableResult
+    func install(prepared: PreparedExtensionInstall) throws
+        -> InstalledExtension {
+        let id = prepared.entry.id
+        guard id.range(of: "^[a-z0-9][a-z0-9-]*$",
+                       options: .regularExpression) != nil else {
+            throw ExtensionStoreError.invalidExtensionID
+        }
+        let archive = try ZipArchive(data: prepared.zipData)
+        let fileManager = FileManager.default
+        try fileManager.createDirectory(
+            at: rootDirectory, withIntermediateDirectories: true)
+        let temporary = rootDirectory.appendingPathComponent(
+            id + ".tmp", isDirectory: true)
+        try? fileManager.removeItem(at: temporary)
+        try fileManager.createDirectory(
+            at: temporary, withIntermediateDirectories: true)
+        do {
+            for entry in archive.entries {
+                let name = entry.name
+                guard ExtensionStore.isSafeArchivePath(name) else {
+                    throw ExtensionStoreError.unsafePath(name)
+                }
+                let destination = temporary.appendingPathComponent(name)
+                if entry.isDirectory {
+                    try fileManager.createDirectory(
+                        at: destination, withIntermediateDirectories: true)
+                    continue
+                }
+                try fileManager.createDirectory(
+                    at: destination.deletingLastPathComponent(),
+                    withIntermediateDirectories: true)
+                try archive.data(for: entry).write(
+                    to: destination, options: [.atomic])
+            }
+        } catch {
+            try? fileManager.removeItem(at: temporary)
+            throw error
+        }
+        let directory = extensionDirectory(id: id)
+        try? fileManager.removeItem(at: directory)
+        try fileManager.moveItem(at: temporary, to: directory)
+
+        let manifest = prepared.manifest
+        let ext = InstalledExtension(
+            id: id, name: manifest.name, version: manifest.version,
+            description: manifest.description,
+            permissions: manifest.permissions,
+            hostPermissions: manifest.hostPermissions,
+            contentScripts: manifest.contentScripts,
+            popup: ExtensionStore.isSafeExtensionPath(manifest.popup)
+                ? manifest.popup : "",
+            options: ExtensionStore.isSafeExtensionPath(manifest.options)
+                ? manifest.options : "",
+            enabled: true, source: "hub",
+            sha256: prepared.entry.sha256)
+        installed.removeAll { $0.id == id }
+        installed.append(ext)
+        try save()
+        return ext
+    }
+
+    /// 確認を挟まずにインストールします。未監査の警告と権限確認は
+    /// 呼び出し側で済ませてください。
+    @discardableResult
+    func install(entry: HubEntry) async throws -> InstalledExtension {
+        try install(prepared: try await prepareInstall(entry: entry))
+    }
+
+    /// 拡張機能と保存データを削除します。
+    func uninstall(id: String) throws {
+        guard isInstalled(id: id) else {
+            throw ExtensionStoreError.notInstalled(id)
+        }
+        try? FileManager.default.removeItem(
+            at: extensionDirectory(id: id))
+        try? FileManager.default.removeItem(at: storageFileURL(id: id))
+        installed.removeAll { $0.id == id }
+        try save()
+    }
+
+    func setEnabled(id: String, enabled: Bool) throws {
+        guard let index = installed.firstIndex(where: { $0.id == id })
+        else {
+            throw ExtensionStoreError.notInstalled(id)
+        }
+        installed[index].enabled = enabled
+        try save()
+    }
+
+    /// zip 内パスの安全性です。絶対パスと親参照を弾きます
+    /// （Android 版の展開時判定と同じ）。
+    static func isSafeArchivePath(_ path: String) -> Bool {
+        !path.hasPrefix("/") && !path.contains("../") && path != ".."
+            && !path.hasSuffix("/..")
+    }
+
+    /// popup／options／content script の相対パスの安全性です
+    /// （Android 版 `isSafeExtPath` と同じ）。
+    static func isSafeExtensionPath(_ path: String) -> Bool {
+        !path.isEmpty && !path.hasPrefix("/") && !path.contains("..")
+            && !path.contains(":")
+    }
+
+    // MARK: - ページと content script
+
+    /// 拡張機能フォルダ内のファイル URL です。
+    /// 安全でないパスや存在しないファイルでは nil を返します。
+    func fileURL(id: String, relativePath: String) -> URL? {
+        guard ExtensionStore.isSafeExtensionPath(relativePath) else {
+            return nil
+        }
+        let url = extensionDirectory(id: id)
+            .appendingPathComponent(relativePath)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return nil
+        }
+        return url
+    }
+
+    /// popup ページです。無い場合や無効な場合はエラーを返します。
+    func popupPage(id: String) throws -> ExtensionPage {
+        try page(id: id, relativePath: `extension`(id: id)?.popup)
+    }
+
+    /// 設定ページです。無い場合や無効な場合はエラーを返します。
+    func optionsPage(id: String) throws -> ExtensionPage {
+        try page(id: id, relativePath: `extension`(id: id)?.options)
+    }
+
+    private func page(id: String, relativePath: String?) throws
+        -> ExtensionPage {
+        guard let ext = `extension`(id: id) else {
+            throw ExtensionStoreError.notInstalled(id)
+        }
+        guard ext.enabled else {
+            throw ExtensionStoreError.disabled(id)
+        }
+        guard let relativePath, !relativePath.isEmpty,
+              let fileURL = fileURL(id: id, relativePath: relativePath)
+        else {
+            throw ExtensionStoreError.noPage(id)
+        }
+        return ExtensionPage(
+            extensionID: id, relativePath: relativePath,
+            fileURL: fileURL, readAccessURL: extensionDirectory(id: id))
+    }
+
+    /// 対象 URL に一致する content script の JS です。
+    /// 無効な拡張機能は除きます。`documentStart` が true のときは
+    /// `run_at: document_start` のものだけを返します
+    /// （Android 版 `injectContentScripts` と同じ切り分けです）。
+    /// ページ文脈で実行されるため、window.paradox や
+    /// chrome.storage は渡さない前提です。
+    func contentScriptInjections(for url: URL,
+                                 documentStart: Bool)
+        -> [ExtensionScriptInjection] {
+        var out: [ExtensionScriptInjection] = []
+        for ext in installed where ext.enabled {
+            for script in ext.contentScripts {
+                guard script.isDocumentStart == documentStart else {
+                    continue
+                }
+                guard script.matches.contains(where: {
+                    ExtensionStore.matchPatternMatches(
+                        pattern: $0, url: url)
+                }) else { continue }
+                for path in script.js {
+                    guard let fileURL = fileURL(
+                        id: ext.id, relativePath: path),
+                          let data = try? Data(contentsOf: fileURL),
+                          data.count
+                            <= ExtensionStore.maxContentScriptBytes,
+                          let code = String(
+                            data: data, encoding: .utf8)
+                    else { continue }
+                    out.append(ExtensionScriptInjection(
+                        extensionID: ext.id, relativePath: path,
+                        javaScript: "(function(){\n" + code + "\n})();"))
+                }
+            }
+        }
+        return out
+    }
+
+    /// 対象 URL に一致する content script の CSS です。
+    /// 注入方法（WKUserScript で style 要素を作る等）は統合側で
+    /// 決めてください。Android 版は CSS を注入しません。
+    func contentStyles(for url: URL, documentStart: Bool) -> [String] {
+        var out: [String] = []
+        for ext in installed where ext.enabled {
+            for script in ext.contentScripts {
+                guard script.isDocumentStart == documentStart else {
+                    continue
+                }
+                guard script.matches.contains(where: {
+                    ExtensionStore.matchPatternMatches(
+                        pattern: $0, url: url)
+                }) else { continue }
+                for path in script.css {
+                    guard let fileURL = fileURL(
+                        id: ext.id, relativePath: path),
+                          let data = try? Data(contentsOf: fileURL),
+                          data.count
+                            <= ExtensionStore.maxContentScriptBytes,
+                          let css = String(data: data, encoding: .utf8)
+                    else { continue }
+                    out.append(css)
+                }
+            }
+        }
+        return out
+    }
+
+    /// match pattern の判定です（Android 版 `matchPatternMatches` と同じ）。
+    static func matchPatternMatches(pattern: String, url: URL) -> Bool {
+        let urlString = url.absoluteString
+        if pattern == "<all_urls>" {
+            return urlString.hasPrefix("http://")
+                || urlString.hasPrefix("https://")
+        }
+        let regex = "^([a-z*]+)://([^/]+)(/.*)$"
+        guard let expression = try? NSRegularExpression(pattern: regex),
+              let match = expression.firstMatch(
+                in: pattern,
+                range: NSRange(pattern.startIndex..., in: pattern)),
+              match.numberOfRanges == 4,
+              let schemeRange = Range(match.range(at: 1), in: pattern),
+              let hostRange = Range(match.range(at: 2), in: pattern),
+              let pathRange = Range(match.range(at: 3), in: pattern)
+        else { return false }
+        let schemePattern = String(pattern[schemeRange])
+        let scheme = url.scheme ?? ""
+        if schemePattern != "*", schemePattern != scheme { return false }
+        if schemePattern == "*", scheme != "http", scheme != "https" {
+            return false
+        }
+        let hostPattern = String(pattern[hostRange])
+        let host = url.host ?? ""
+        if hostPattern.hasPrefix("*.") {
+            let suffix = String(hostPattern.dropFirst(2))
+            if host != suffix, !host.hasSuffix("." + suffix) {
+                return false
+            }
+        } else if hostPattern != "*",
+                  hostPattern.lowercased() != host.lowercased() {
+            return false
+        }
+        let pathPattern = String(pattern[pathRange])
+        let path = url.path.isEmpty ? "/" : url.path
+        let pathRegex = "^" + NSRegularExpression.escapedPattern(
+            for: pathPattern).replacingOccurrences(
+                of: "\\*", with: ".*") + "$"
+        return path.range(
+            of: pathRegex, options: .regularExpression) != nil
+    }
+}

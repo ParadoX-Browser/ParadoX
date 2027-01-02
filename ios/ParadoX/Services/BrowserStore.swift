@@ -23,6 +23,12 @@ final class BrowserStore: ObservableObject {
     /// 取り消し待ちのタブ削除（十字・長押し削除用）。
     @Published var pendingClosedTab: BrowserTab?
     private var pendingCloseTask: Task<Void, Never>?
+    /// 同期の削除墓標です。
+    var historyTombstones: [ParadoxJSONValue] = []
+    var openTabTombstones: [ParadoxJSONValue] = []
+    var historyClearedAtMs: Int64 = 0
+    /// ログイン保存の提案待ちです（通常モードのみ）。
+    @Published var pendingCredential: (origin: String, username: String, password: String)?
     @Published var activeTabID: UUID?
     @Published var activeMode: BrowserMode = .normal
     @Published var activeSectionByMode: [BrowserMode: UUID] = [:]
@@ -36,7 +42,10 @@ final class BrowserStore: ObservableObject {
     @Published var tutorialRequested = false
 
     let dataStoreProvider = DataStoreProvider()
-    let syncService: SyncService = UnconfiguredSyncService()
+    let syncEngine = SyncEngine()
+    let vaultStore = VaultStore()
+    let downloadManager = DownloadManager()
+    let extensionStore = ExtensionStore()
 
     private var webViews: [UUID: WKWebView] = [:]
     private var delegates: [UUID: WebViewDelegate] = [:]
@@ -130,6 +139,8 @@ final class BrowserStore: ObservableObject {
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.allowsBackForwardNavigationGestures = false
         let delegate = WebViewDelegate(store: self, tabID: tab.id)
+        configuration.userContentController.add(
+            delegate, name: "paradoxPasswordSave")
         webView.navigationDelegate = delegate
         webView.uiDelegate = delegate
         delegate.observe(webView)
@@ -335,6 +346,12 @@ final class BrowserStore: ObservableObject {
     }
 
     func closeTab(_ tab: BrowserTab) {
+        if tab.mode == .normal {
+            openTabTombstones.append(.object([
+                "id": .string(tab.id.uuidString.lowercased()),
+                "deletedAt": .int(Int64(Date().timeIntervalSince1970 * 1000)),
+            ]))
+        }
         let wasActive = tab.id == activeTabID
         discardWebView(tabID: tab.id)
         tabs.removeAll { $0.id == tab.id }
@@ -594,6 +611,7 @@ final class BrowserStore: ObservableObject {
 
     func clearHistory() {
         history = []
+        historyClearedAtMs = Int64(Date().timeIntervalSince1970 * 1000)
         save()
     }
 

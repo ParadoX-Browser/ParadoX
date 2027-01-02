@@ -11,6 +11,22 @@ struct BrowserView: View {
     @State private var showingMenu = false
     @State private var showingSections = false
     @State private var tutorialStep: Int?
+    @State private var panel: PanelKind?
+    @State private var showingSplash = false
+    @State private var showingModePopup = false
+    @State private var showingTabButtonPopup = false
+    @State private var collapsingTabID: UUID?
+    @State private var archiveMemo = ""
+    @State private var showingArchiveMemo = false
+    @State private var findText = ""
+    @State private var showingFind = false
+    @State private var toast: String?
+
+    enum PanelKind: Identifiable {
+        case archive, downloads, extensions, sync, vault, history
+        case settings, librarySearch, help, widgets
+        var id: Self { self }
+    }
 
     var body: some View {
         ZStack {
@@ -26,11 +42,46 @@ struct BrowserView: View {
                         .tint(.white)
                 }
                 content
+                    .tabExpandEffect(trigger: store.activeTabID)
+                    .tabCollapseEffect(
+                        isCollapsing: collapsingTabID != nil
+                            && collapsingTabID == store.activeTabID) {
+                        if let id = collapsingTabID,
+                           let tab = store.tabs.first(where: { $0.id == id }) {
+                            store.closeTabWithUndo(tab)
+                        }
+                        collapsingTabID = nil
+                    }
                     .animation(.easeInOut(duration: 0.1), value: store.activeTabID)
                 bottomBar
             }
 
             edgeSwipeStrips
+
+            if store.pendingClosedTab != nil {
+                undoBar
+            }
+            if let toast {
+                VStack {
+                    Spacer()
+                    Text(toast)
+                        .font(.subheadline.bold())
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(.regularMaterial, in: Capsule())
+                        .padding(.bottom, 84)
+                }
+                .transition(.opacity)
+            }
+            if showingModePopup { modePopup }
+            if showingTabButtonPopup { tabButtonPopup }
+            if showingFind { findBar }
+            panelOverlay
+            if showingSplash {
+                SplashView(theme: store.colorTheme) {
+                    showingSplash = false
+                }
+                .ignoresSafeArea()
+            }
 
             if let step = tutorialStep {
                 TutorialOverlay(
@@ -49,9 +100,43 @@ struct BrowserView: View {
             }
         }
         .sheet(isPresented: $showingTree) { TreeView() }
-        .sheet(isPresented: $showingTabs) { TabsView() }
-        .sheet(isPresented: $showingMenu) { MenuView() }
-        .sheet(isPresented: $showingSections) { SectionsView() }
+        .crossGesture(theme: store.colorTheme,
+                      isEnabled: panel == nil && !showingMenu
+                          && !showingTabs && !showingSections) { direction in
+            handleCross(direction)
+        }
+        .alert("パスワードを保存しますか？",
+               isPresented: Binding(
+                   get: { store.pendingCredential != nil },
+                   set: { if !$0 { store.pendingCredential = nil } })) {
+            Button("保存") {
+                if let pending = store.pendingCredential {
+                    _ = try? store.vaultStore.save(
+                        origin: pending.origin,
+                        username: pending.username,
+                        password: pending.password)
+                    showToast("保存しました")
+                }
+                store.pendingCredential = nil
+            }
+            Button("やめる", role: .cancel) {
+                store.pendingCredential = nil
+            }
+        } message: {
+            Text(store.pendingCredential?.origin ?? "")
+        }
+        .alert("書庫へ追加", isPresented: $showingArchiveMemo) {
+            TextField("メモ", text: $archiveMemo)
+            Button("追加") {
+                if store.archiveCurrent(memo: archiveMemo) != nil {
+                    showToast("書庫へ追加しました")
+                } else {
+                    showToast("追加できるページがありません")
+                }
+                archiveMemo = ""
+            }
+            Button("やめる", role: .cancel) { archiveMemo = "" }
+        }
         .onChange(of: store.activeTabID) { _, _ in syncAddressText() }
         .onChange(of: store.activeTab?.currentURLString) { _, _ in
             if !addressFocused { syncAddressText() }
@@ -63,6 +148,9 @@ struct BrowserView: View {
         }
         .onAppear {
             syncAddressText()
+            if SplashDailyGate.consumeShouldShowToday() {
+                showingSplash = true
+            }
             // 初期設定の直後（未完了の場合）にチュートリアルを出します。
             if !store.tutorialCompleted {
                 tutorialStep = 0
@@ -127,21 +215,11 @@ struct BrowserView: View {
         .padding(.vertical, 8)
     }
 
-    /// モード切替は1つのボタンに格納し、タップで選択肢を出します。
-    /// 現在のモードはボタン表示そのもので分かります。
+    /// モード切替は1つのボタンに格納し、タップで自前ポップアップを
+    /// 出します（iOS 標準メニューは使いません）。
     private var modeMenu: some View {
-        Menu {
-            ForEach(BrowserMode.allCases) { mode in
-                Button {
-                    store.switchMode(mode)
-                } label: {
-                    if store.activeMode == mode {
-                        Label(mode.title, systemImage: "checkmark")
-                    } else {
-                        Label(mode.title, systemImage: mode.symbolName)
-                    }
-                }
-            }
+        Button {
+            showingModePopup = true
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: store.activeMode.symbolName)
@@ -155,7 +233,67 @@ struct BrowserView: View {
             .background(Color.white.opacity(0.35), in: Capsule())
             .foregroundStyle(.white)
         }
+        .buttonStyle(.plain)
         .accessibilityLabel("モード切替（現在: \(store.activeMode.title)）")
+    }
+
+    private var modePopup: some View {
+        popupCard {
+            ForEach(BrowserMode.allCases) { mode in
+                popupRow(mode.title, symbol: mode.symbolName,
+                         checked: store.activeMode == mode) {
+                    store.switchMode(mode)
+                    showingModePopup = false
+                }
+            }
+        } onDismiss: { showingModePopup = false }
+    }
+
+    private var tabButtonPopup: some View {
+        popupCard {
+            popupRow("新しいタブ", symbol: "plus", checked: false) {
+                showingTabButtonPopup = false
+                store.newTab()
+            }
+            popupRow("タブを閉じる", symbol: "xmark", checked: false) {
+                showingTabButtonPopup = false
+                collapseActiveTab()
+            }
+        } onDismiss: { showingTabButtonPopup = false }
+    }
+
+    private func popupCard<Content: View>(
+        @ViewBuilder content: () -> Content,
+        onDismiss: @escaping () -> Void
+    ) -> some View {
+        ZStack {
+            Color.black.opacity(0.3).ignoresSafeArea()
+                .onTapGesture { onDismiss() }
+            VStack(alignment: .leading, spacing: 2) {
+                content()
+            }
+            .padding(10)
+            .frame(width: 230)
+            .background(.regularMaterial,
+                        in: RoundedRectangle(cornerRadius: 14))
+            .shadow(color: .black.opacity(0.3), radius: 16, y: 6)
+        }
+    }
+
+    private func popupRow(_ title: String, symbol: String, checked: Bool,
+                          action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: symbol).frame(width: 22)
+                Text(title)
+                Spacer()
+                if checked { Image(systemName: "checkmark") }
+            }
+            .padding(.vertical, 10).padding(.horizontal, 8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.primary)
     }
 
     private func retentionLabel(_ tab: BrowserTab) -> String {
@@ -232,22 +370,9 @@ struct BrowserView: View {
                             .stroke(.white.opacity(0.8), lineWidth: 1.5))
             }
             .accessibilityLabel("タブ一覧")
-            // 長押しで新しいタブ／現在のタブを閉じるメニューを出します。
-            // タップは従来通りタブ一覧を開きます。
-            .contextMenu {
-                Button {
-                    store.newTab()
-                } label: {
-                    Label("新しいタブ", systemImage: "plus")
-                }
-                Button(role: .destructive) {
-                    if let tab = store.activeTab {
-                        store.closeTab(tab)
-                    }
-                } label: {
-                    Label("タブを閉じる", systemImage: "xmark")
-                }
-            }
+            // 長押しで新しいタブ／現在のタブを閉じる自前ポップアップを
+            // 出します。タップは従来通りタブ一覧を開きます。
+            .onLongPressGesture { showingTabButtonPopup = true }
 
             Button {
                 store.newTab()
@@ -345,6 +470,234 @@ struct BrowserView: View {
         guard let tab = store.activeTab, !tab.isHome else { return "" }
         if !tab.title.isEmpty { return tab.title }
         return tab.currentURLString ?? ""
+    }
+
+    // MARK: - パネル・十字・演出
+
+    @ViewBuilder
+    private var panelOverlay: some View {
+        SlideInPanel(isPresented: $showingMenu, theme: store.colorTheme,
+                     widthFraction: 0.5, scrollable: false) {
+            MenuView(onSelect: { destination in
+                showingMenu = false
+                handleMenu(destination)
+            }, onClose: { showingMenu = false })
+        }
+        SlideInPanel(isPresented: $showingTabs, theme: store.colorTheme,
+                     widthFraction: 0.92, scrollable: false) {
+            TabsView { showingTabs = false }
+        }
+        SlideInPanel(isPresented: $showingSections, theme: store.colorTheme,
+                     widthFraction: 0.72, scrollable: false) {
+            SectionsView { showingSections = false }
+        }
+        SlideInPanel(isPresented: panelBinding(.archive),
+                     theme: store.colorTheme, widthFraction: 0.72,
+                     scrollable: false) {
+            ArchivePanel { panel = nil }
+        }
+        SlideInPanel(isPresented: panelBinding(.downloads),
+                     theme: store.colorTheme, widthFraction: 0.72,
+                     scrollable: false) {
+            DownloadsPanel(downloads: store.downloadManager) { panel = nil }
+        }
+        SlideInPanel(isPresented: panelBinding(.extensions),
+                     theme: store.colorTheme, widthFraction: 0.8,
+                     scrollable: false) {
+            ExtensionsPanel(extensions: store.extensionStore) { panel = nil }
+        }
+        SlideInPanel(isPresented: panelBinding(.sync),
+                     theme: store.colorTheme, widthFraction: 0.72,
+                     scrollable: false) {
+            SyncPanel(sync: store.syncEngine, vault: store.vaultStore) {
+                panel = nil
+            }
+        }
+        SlideInPanel(isPresented: panelBinding(.vault),
+                     theme: store.colorTheme, widthFraction: 0.72,
+                     scrollable: false) {
+            VaultPanel(vault: store.vaultStore, onClose: { panel = nil },
+                       onFill: fillCredential)
+        }
+        SlideInPanel(isPresented: panelBinding(.history),
+                     theme: store.colorTheme, widthFraction: 0.72,
+                     scrollable: false) {
+            HistoryPanel { panel = nil }
+        }
+        SlideInPanel(isPresented: panelBinding(.settings),
+                     theme: store.colorTheme, widthFraction: 0.72,
+                     scrollable: false) {
+            SettingsPanel { panel = nil }
+        }
+        SlideInPanel(isPresented: panelBinding(.librarySearch),
+                     theme: store.colorTheme, widthFraction: 0.8,
+                     scrollable: false) {
+            LibrarySearchPanel { panel = nil }
+        }
+        SlideInPanel(isPresented: panelBinding(.help),
+                     theme: store.colorTheme, widthFraction: 0.72,
+                     scrollable: false) {
+            HelpContactPanel { panel = nil }
+        }
+        SlideInPanel(isPresented: panelBinding(.widgets),
+                     theme: store.colorTheme, widthFraction: 0.8,
+                     scrollable: false) {
+            WidgetPickerPanel { panel = nil }
+        }
+    }
+
+    private func panelBinding(_ kind: PanelKind) -> Binding<Bool> {
+        Binding(get: { panel == kind },
+                set: { if !$0, panel == kind { panel = nil } })
+    }
+
+    private func handleMenu(_ destination: MenuDestination) {
+        switch destination {
+        case .translate:
+            showToast("翻訳は未対応です")
+        case .zoom:
+            cycleZoom()
+        case .findInPage:
+            showingFind = true
+        case .settings, .theme:
+            panel = .settings
+        case .history:
+            panel = .history
+        case .archiveCurrent:
+            archiveMemo = ""
+            showingArchiveMemo = true
+        case .sections:
+            showingSections = true
+        case .sync:
+            panel = .sync
+        case .downloads:
+            panel = .downloads
+        case .vault:
+            panel = .vault
+        case .librarySearch:
+            panel = .librarySearch
+        case .extensions:
+            panel = .extensions
+        case .tutorial:
+            tutorialStep = 0
+        case .help:
+            panel = .help
+        }
+    }
+
+    private func handleCross(_ direction: CrossGestureDirection) {
+        switch direction {
+        case .up:
+            store.newTab()
+            showToast("新しいタブを開きました")
+        case .down:
+            collapseActiveTab()
+        case .left:
+            archiveMemo = ""
+            showingArchiveMemo = true
+        case .right:
+            store.toggleBookmarkForActiveTab()
+            showToast("ブックマークを切り替えました")
+        case .center:
+            showingTree = true
+        }
+    }
+
+    /// 長押し削除・十字削除は、追加演出の逆再生で吸い込まれてから
+    /// 閉じ、「元に戻す」できる形にします。
+    private func collapseActiveTab() {
+        guard let tab = store.activeTab else { return }
+        collapsingTabID = tab.id
+    }
+
+    private var undoBar: some View {
+        VStack {
+            Spacer()
+            HStack(spacing: 12) {
+                Text("タブを閉じました").font(.subheadline)
+                Button("元に戻す") { store.undoCloseTab() }
+                    .font(.subheadline.bold())
+            }
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            .background(.regularMaterial, in: Capsule())
+            .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
+            .padding(.bottom, 84)
+        }
+    }
+
+    private var findBar: some View {
+        VStack {
+            HStack(spacing: 8) {
+                TextField("ページ内検索", text: $findText)
+                    .textFieldStyle(.roundedBorder)
+                    .autocorrectionDisabled()
+                    .onSubmit { findInPage() }
+                Button("検索") { findInPage() }
+                    .foregroundStyle(.white).font(.subheadline.bold())
+                Button {
+                    showingFind = false
+                } label: {
+                    Image(systemName: "xmark").foregroundStyle(.white)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(10)
+            .background(.black.opacity(0.35),
+                        in: RoundedRectangle(cornerRadius: 10))
+            .padding(.horizontal, 12)
+            .padding(.top, 54)
+            Spacer()
+        }
+    }
+
+    private func findInPage() {
+        guard let tab = store.activeTab, !findText.isEmpty else { return }
+        let escaped = findText
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "'", with: "\\'")
+        store.webView(for: tab).evaluateJavaScript(
+            "window.find('\(escaped)')")
+    }
+
+    private func cycleZoom() {
+        guard let tab = store.activeTab else { return }
+        let webView = store.webView(for: tab)
+        let next: CGFloat = webView.pageZoom < 1.25 ? 1.25
+            : webView.pageZoom < 1.5 ? 1.5 : 1.0
+        webView.pageZoom = next
+        showToast("ズーム \(Int(next * 100))%")
+    }
+
+    private func fillCredential(_ entry: VaultEntry) {
+        guard store.activeMode == .normal, let tab = store.activeTab,
+              let url = tab.currentURLString,
+              VaultStore.origin(of: url) == entry.origin else {
+            showToast("このページには入力できません")
+            return
+        }
+        let user = entry.username
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "'", with: "\\'")
+        let pass = entry.password
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "'", with: "\\'")
+        let js = """
+        (()=>{const u=document.querySelector('input[type=email],input[name*=user i],input[name*=mail i],input[autocomplete=username]');
+        const p=document.querySelector('input[type=password]');
+        if(u){u.focus();u.value='\(user)';u.dispatchEvent(new Event('input',{bubbles:true}));}
+        if(p){p.focus();p.value='\(pass)';p.dispatchEvent(new Event('input',{bubbles:true}));}})()
+        """
+        store.webView(for: tab).evaluateJavaScript(js)
+        showToast("入力しました")
+    }
+
+    private func showToast(_ message: String) {
+        withAnimation(.easeInOut(duration: 0.1)) { toast = message }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            withAnimation(.easeInOut(duration: 0.1)) {
+                if toast == message { toast = nil }
+            }
+        }
     }
 
     private func syncAddressText() {
