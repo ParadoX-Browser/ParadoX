@@ -17,7 +17,11 @@ const originalFs = (() => {
 })();
 const path = require('path');
 const crypto = require('crypto');
-const { PasswordStore, originOf } = require('./passwords');
+const {
+  PasswordStore,
+  originOf,
+  mergeTombstones: mergeVaultTombstones
+} = require('./passwords');
 const { verifyHello, checkHelloAvailability } = require('./hello');
 const {
   shortcutAction,
@@ -41,6 +45,7 @@ const Ai = require('./ai');
 const Ext = require('./extensions');
 const Hub = require('./hub');
 const Sync = require('./sync');
+const Study = require('./study-widgets');
 const Update = require('./update');
 const UpdateHelper = require('./update-helper');
 const { spawn } = require('child_process');
@@ -953,6 +958,12 @@ function passwords() {
         sessionFile: path.join(
           ParadoxApi.appPath('userData'),
           'paradox-passwords.session.json'
+        ),
+        /* Sync bookkeeping: vault updated-at + deletion
+           tombstones (no secrets). */
+        metaFile: path.join(
+          ParadoxApi.appPath('userData'),
+          'paradox-passwords.meta.json'
         ),
         wrapSessionKey: (vaultKey) =>
           encryptApiKey(vaultKey.toString('base64')),
@@ -3185,6 +3196,90 @@ ParadoxApi.ipcHandle('paradox:ai-clear-key', (_e, provider) => {
   return { ok: true };
 });
 
+/* ---------- 十語帳 / 千問帳 widgets ----------
+   The study apps are untouched: src/study-widgets.js talks to
+   their existing sync API (endpoint fixed there), decrypts
+   locally, and writes answer points back. Token / data key /
+   wraps / decrypted cache / pending deltas live only in
+   paradox-study-widgets.json (0600, device-local) — never in
+   the state file, so ParadoX sync cannot carry them. The
+   password is used once at login and never stored; it is
+   also never logged, and neither is decrypted study data. */
+function studyStoreFile() {
+  return path.join(
+    ParadoxApi.appPath('userData'),
+    'paradox-study-widgets.json'
+  );
+}
+let studyClient = null;
+function study() {
+  if (studyClient) return studyClient;
+  studyClient = Study.createStudyClient({
+    store: {
+      load() {
+        try {
+          const data = JSON.parse(fs.readFileSync(studyStoreFile(), 'utf8'));
+          return data && typeof data === 'object' ? data : {};
+        } catch (_e) {
+          return {};
+        }
+      },
+      save(data) {
+        fs.mkdirSync(path.dirname(studyStoreFile()), { recursive: true });
+        const tmp = studyStoreFile() + '.tmp';
+        fs.writeFileSync(tmp, JSON.stringify(data), { mode: 0o600 });
+        fs.renameSync(tmp, studyStoreFile());
+      }
+    }
+  });
+  return studyClient;
+}
+const studyFlushTimers = {};
+function scheduleStudyFlush(app) {
+  clearTimeout(studyFlushTimers[app]);
+  studyFlushTimers[app] = setTimeout(() => {
+    study()
+      .flush(app)
+      .catch(() => {});
+  }, 1500);
+}
+function studyResult(promise) {
+  return promise
+    .then((view) => ({ ok: true, view }))
+    .catch((err) => ({
+      ok: false,
+      error: (err && err.code) || 'network'
+    }));
+}
+ParadoxApi.ipcHandle('paradox:study-view', (_e, app, force) => {
+  if (!Study.isStudyApp(app)) return { ok: false, error: 'bad-app' };
+  return studyResult(study().view(app, { force: !!force }));
+});
+ParadoxApi.ipcHandle('paradox:study-login', (_e, app, user, pass) => {
+  if (!Study.isStudyApp(app)) return { ok: false, error: 'bad-app' };
+  return studyResult(study().login(app, user, pass));
+});
+ParadoxApi.ipcHandle('paradox:study-answer', async (_e, app, id, ok) => {
+  if (!Study.isStudyApp(app)) return { ok: false, error: 'bad-app' };
+  try {
+    const status = await study().answer(app, id, !!ok);
+    scheduleStudyFlush(app);
+    return { ok: true, status };
+  } catch (err) {
+    return { ok: false, error: (err && err.code) || 'network' };
+  }
+});
+ParadoxApi.ipcHandle('paradox:study-flush', (_e, app) => {
+  if (!Study.isStudyApp(app)) return { ok: false, error: 'bad-app' };
+  clearTimeout(studyFlushTimers[app]);
+  return studyResult(study().flush(app));
+});
+ParadoxApi.ipcHandle('paradox:study-disconnect', (_e, app) => {
+  if (!Study.isStudyApp(app)) return { ok: false, error: 'bad-app' };
+  clearTimeout(studyFlushTimers[app]);
+  return studyResult(study().disconnect(app));
+});
+
 /* ---------- ParadoX-to-ParadoX sync ----------
    Self-hosted sync server (see paradox-sync-server): the server
    only stores ciphertext. The payload is encrypted here with
@@ -3192,8 +3287,11 @@ ParadoxApi.ipcHandle('paradox:ai-clear-key', (_e, provider) => {
    the passphrase is never sent anywhere. Token and passphrase
    are stored encrypted (same scheme as AI keys) in
    paradox-sync.json — never plaintext in the state file.
-   Password vault, cookies and secret/temp data are not part of
-   the payload (logic.extractSyncData). */
+   The password vault syncs as ciphertext inside the payload
+   (double encryption; helloWrap stripped, PIN separate from
+   the sync passphrase — see passwords.js). Cookies and
+   secret/temp data are not part of the payload
+   (logic.extractSyncData). */
 function syncConfigFile() {
   return path.join(ParadoxApi.appPath('userData'), 'paradox-sync.json');
 }
@@ -3425,12 +3523,41 @@ ParadoxApi.ipcHandle('paradox:sync-now', async (_e, localData) => {
       if (!token || !passphrase) {
         throw new Error(tr('トークン／パスフレーズを復号できません'));
       }
+      /* The vault file on disk is authoritative for the
+         vault fields (the renderer's copy may be a carried
+         ciphertext from another device). No local vault ->
+         keep whatever the renderer carried, so a vault made
+         on Android is sent back untouched instead of erased. */
+      const data = { ...(localData || {}) };
+      const store = passwords();
+      const localVault = store.vaultForSync();
+      if (localVault) {
+        data.passwordVault = localVault;
+        data.passwordVaultUpdatedAt = store.vaultUpdatedAt();
+      }
+      data.passwordVaultTombstones = mergeVaultTombstones(
+        store.vaultTombstones(),
+        data.passwordVaultTombstones
+      );
       const result = await Sync.syncRound({
         serverUrl: cfg.serverUrl,
         token,
         passphrase,
-        localData
+        localData: data
       });
+      /* Take the merged vault back in (entry merge when
+         unlocked with the same key, whole-vault adoption
+         otherwise) and persist the merged tombstones. */
+      if (result.merged && result.merged.passwordVault) {
+        store.adoptSyncedVault(
+          result.merged.passwordVault,
+          result.merged.passwordVaultUpdatedAt || 0,
+          result.merged.passwordVaultTombstones
+        );
+      }
+      if (result.merged && result.merged.passwordVaultTombstones) {
+        store.setVaultTombstones(result.merged.passwordVaultTombstones);
+      }
       const fresh = readSyncConfig();
       fresh.lastSyncAt = new Date().toISOString();
       fresh.lastVersion = result.version;
@@ -3560,7 +3687,17 @@ ParadoxApi.ipcHandle('paradox:update-status', () => {
   return {
     serverUrl: cfg.serverUrl || '',
     version: ParadoxApi.appVersion(),
+    versionLabel: Update.versionLabel(
+      updatePlatformKey(),
+      ParadoxApi.appVersion(),
+      false
+    ),
     platform: updatePlatformKey(),
+    /* GitHub release check (Android-style announcement):
+       on by default, can be turned off in settings. */
+    githubCheckEnabled: cfg.githubCheckEnabled !== false,
+    githubSnoozedLabel: cfg.githubSnoozedLabel || '',
+    githubSnoozedAt: cfg.githubSnoozedAt || 0,
     lastCheckAt: cfg.lastCheckAt || null,
     lastError: cfg.lastError || null,
     stagedVersion: staged ? staged.version : null,
@@ -3571,12 +3708,22 @@ ParadoxApi.ipcHandle('paradox:update-status', () => {
   };
 });
 ParadoxApi.ipcHandle('paradox:update-configure', (_e, req) => {
-  const url = String((req && req.serverUrl) || '').trim();
-  if (url && !Sync.normalizeServerUrl(url)) {
-    return { ok: false, error: tr('更新サーバーURLが不正です') };
-  }
+  const r = req || {};
   const cfg = readUpdateConfig();
-  cfg.serverUrl = url ? Sync.normalizeServerUrl(url) : '';
+  if (typeof r.serverUrl === 'string') {
+    const url = r.serverUrl.trim();
+    if (url && !Sync.normalizeServerUrl(url)) {
+      return { ok: false, error: tr('更新サーバーURLが不正です') };
+    }
+    cfg.serverUrl = url ? Sync.normalizeServerUrl(url) : '';
+  }
+  if (typeof r.githubCheckEnabled === 'boolean') {
+    cfg.githubCheckEnabled = r.githubCheckEnabled;
+  }
+  if (typeof r.githubSnoozeLabel === 'string' && r.githubSnoozeLabel) {
+    cfg.githubSnoozedLabel = r.githubSnoozeLabel;
+    cfg.githubSnoozedAt = Date.now();
+  }
   writeUpdateConfig(cfg);
   return { ok: true };
 });
@@ -3609,6 +3756,64 @@ ParadoxApi.ipcHandle('paradox:update-check', async () => {
     return { ok: false, error: message };
   }
 });
+/* Where a downloaded update file lands: Flatpak bundles go
+   to Downloads (visible to the host flatpak command; the
+   sandbox userData path is not), other platforms stage under
+   userData/updates, away from the install folder. */
+function updateDestDir(key) {
+  let destDir = path.join(updatesDir(), 'downloads');
+  if (key === 'flatpak') {
+    try {
+      destDir = ParadoxApi.appPath('downloads');
+    } catch (_e) {
+      /* keep updates/downloads */
+    }
+  }
+  return destDir;
+}
+
+/* Stage an already SHA-256-verified download for the existing
+   apply flow (helper swap / flatpak install, one-generation
+   rollback). Shared by the update-server and GitHub routes. */
+async function stageDownloadedUpdate(version, filePath, key) {
+  if (key === 'flatpak') {
+    fs.mkdirSync(updatesDir(), { recursive: true });
+    fs.writeFileSync(
+      stagedFile(),
+      JSON.stringify({
+        version,
+        bundlePath: filePath,
+        downloadedAt: new Date().toISOString()
+      })
+    );
+    return;
+  }
+  const stagingBase = path.join(updatesDir(), 'staging-' + version);
+  originalFs.rmSync(stagingBase, { recursive: true, force: true });
+  await UpdateHelper.extractArchive(filePath, stagingBase);
+  const root = UpdateHelper.findAppRoot(stagingBase, exeName());
+  if (!root) {
+    throw new Error(tr('更新ファイルの中に実行ファイルが見つかりません'));
+  }
+  if (process.platform !== 'win32') {
+    try {
+      fs.chmodSync(path.join(root, exeName()), 0o755);
+    } catch (_e) {
+      /* extraction already kept the mode */
+    }
+  }
+  fs.mkdirSync(updatesDir(), { recursive: true });
+  fs.writeFileSync(
+    stagedFile(),
+    JSON.stringify({
+      version,
+      stagingRoot: root,
+      archive: filePath,
+      downloadedAt: new Date().toISOString()
+    })
+  );
+}
+
 ParadoxApi.ipcHandle('paradox:update-download', async () => {
   const cfg = readUpdateConfig();
   if (!cfg.serverUrl) return { ok: false, error: tr('更新サーバー未設定') };
@@ -3621,73 +3826,74 @@ ParadoxApi.ipcHandle('paradox:update-download', async () => {
       return { ok: false, error: tr('新しい版はありません') };
     }
     const key = updatePlatformKey();
-    /* Flatpak bundles go to Downloads: that folder is visible
-       to the host flatpak command, userData inside the sandbox
-       is not (at the same path). Other platforms stage under
-       userData/updates, away from the install folder. */
-    let destDir = path.join(updatesDir(), 'downloads');
-    if (key === 'flatpak') {
-      try {
-        destDir = ParadoxApi.appPath('downloads');
-      } catch (_e) {
-        /* keep updates/downloads */
-      }
-    }
     const result = await Update.downloadUpdate(
       cfg.serverUrl,
       manifest,
       key,
-      destDir
+      updateDestDir(key)
     );
     logLine(
       'update downloaded version=' + manifest.version + ' file=' + result.path
     );
-    if (key === 'flatpak') {
-      fs.mkdirSync(updatesDir(), { recursive: true });
-      fs.writeFileSync(
-        stagedFile(),
-        JSON.stringify({
-          version: manifest.version,
-          bundlePath: result.path,
-          downloadedAt: new Date().toISOString()
-        })
-      );
-      return {
-        ok: true,
-        version: manifest.version,
-        path: result.path,
-        staged: true,
-        guide: tr(
-          'ダウンロードと検証が完了しました。「更新して再起動」で適用します。'
-        )
-      };
-    }
-    const stagingBase = path.join(updatesDir(), 'staging-' + manifest.version);
-    originalFs.rmSync(stagingBase, { recursive: true, force: true });
-    await UpdateHelper.extractArchive(result.path, stagingBase);
-    const root = UpdateHelper.findAppRoot(stagingBase, exeName());
-    if (!root) {
-      throw new Error(tr('更新ファイルの中に実行ファイルが見つかりません'));
-    }
-    if (process.platform !== 'win32') {
-      try {
-        fs.chmodSync(path.join(root, exeName()), 0o755);
-      } catch (_e) {
-        /* extraction already kept the mode */
-      }
-    }
-    fs.writeFileSync(
-      stagedFile(),
-      JSON.stringify({
-        version: manifest.version,
-        stagingRoot: root,
-        archive: result.path,
-        downloadedAt: new Date().toISOString()
-      })
-    );
+    await stageDownloadedUpdate(manifest.version, result.path, key);
     return {
       ok: true,
       version: manifest.version,
+      path: result.path,
+      staged: true,
+      guide: tr(
+        'ダウンロードと検証が完了しました。「更新して再起動」で適用します。'
+      )
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err && err.message ? err.message : String(err)
+    };
+  }
+});
+
+/* GitHub release announcement (the Android route): startup
+   check, "アップデートが来ました！" dialog in the renderer,
+   download verified against the published SHA-256, then the
+   same staging/apply flow as above. Independent of the
+   self-hosted update server, which keeps working as before. */
+ParadoxApi.ipcHandle('paradox:github-update-check', async () => {
+  try {
+    const update = await Update.fetchGithubUpdate(
+      ParadoxApi.appVersion(),
+      updatePlatformKey()
+    );
+    return { ok: true, update };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err && err.message ? err.message : String(err)
+    };
+  }
+});
+ParadoxApi.ipcHandle('paradox:github-update-download', async () => {
+  try {
+    const key = updatePlatformKey();
+    /* Re-check here so the URL/digest come from GitHub, never
+       from the renderer. */
+    const update = await Update.fetchGithubUpdate(ParadoxApi.appVersion(), key);
+    if (!update) return { ok: false, error: tr('新しい版はありません') };
+    const result = await Update.downloadGithubUpdate(
+      update,
+      updateDestDir(key)
+    );
+    logLine(
+      'github update downloaded version=' +
+        update.label +
+        ' file=' +
+        result.path
+    );
+    await stageDownloadedUpdate(update.version, result.path, key);
+    return {
+      ok: true,
+      version: update.version,
+      label: update.label,
       path: result.path,
       staged: true,
       guide: tr(

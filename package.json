@@ -54,7 +54,7 @@
   "main": "src/main.js",
   "name": "paradox-browser",
   "scripts": {
-    "check": "node --check src/main.js && node --check src/preload.js && node --check src/preload-view.js && node --check src/preload-extension.js && node --check src/i18n.js && node --check src/pararel-ids.js && for f in src/locales/*.js; do node --check \"$f\" || exit 1; done && node --check src/logic.js && node --check src/passwords.js && node --check src/hello.js && node --check src/ai.js && node --check src/extensions.js && node --check src/hub.js && node --check src/sync.js && node --check src/renderer/app.js && node --check src/paradox-api/index.js && node --check src/paradox-api/platform.js && node --check src/update.js && node --check src/update-helper.js && node --check src/translate.js && node --check src/pdf-extract.js && node --check src/preload-pdf.js",
+    "check": "node --check src/main.js && node --check src/preload.js && node --check src/preload-view.js && node --check src/preload-extension.js && node --check src/i18n.js && node --check src/pararel-ids.js && for f in src/locales/*.js; do node --check \"$f\" || exit 1; done && node --check src/logic.js && node --check src/passwords.js && node --check src/hello.js && node --check src/ai.js && node --check src/extensions.js && node --check src/hub.js && node --check src/sync.js && node --check src/study-widgets.js && node --check src/renderer/app.js && node --check src/paradox-api/index.js && node --check src/paradox-api/platform.js && node --check src/update.js && node --check src/update-helper.js && node --check src/translate.js && node --check src/pdf-extract.js && node --check src/preload-pdf.js",
     "dist": "electron-builder --linux tar.gz",
     "dist:dir": "electron-builder --linux dir",
     "dist:win": "electron-builder --win dir --x64",
@@ -64,5 +64,5 @@
     "dist:flatpak": "electron-builder --linux dir && sh flatpak/build-flatpak.sh",
     "format": "prettier --write \"src/**/*.js\" \"test/**/*.js\" \"scripts/**/*.js\""
   },
-  "version": "1.0.2"
+  "version": "1.1.0"
 }

@@ -1089,6 +1089,198 @@ function evalExpression(src) {
   }
 }
 
+/* ---------- 十語帳 / 千問帳 study widgets ----------
+   Pure helpers shared by the renderer (picking) and the main
+   process client (src/study-widgets.js). The study apps
+   themselves are untouched: ParadoX reads their encrypted sync
+   data, and only the widget's own settings (type / size /
+   direction / set) ever enter ParadoX sync. Account tokens,
+   data keys, decrypted caches and pending answer deltas live
+   in a device-local store in the main process, never in state,
+   so they cannot ride the sync payload. Both apps clamp
+   points to -5..10 (千問帳 clamp(), 十語帳 CFG.PMIN/PMAX). */
+const STUDY_WIDGET_TYPES = ['jugochou', 'senmoncho'];
+const STUDY_POINTS_MIN = -5;
+const STUDY_POINTS_MAX = 10;
+
+function isStudyWidgetType(type) {
+  return STUDY_WIDGET_TYPES.includes(type);
+}
+
+function clampStudyPoints(value) {
+  const n = Number(value) || 0;
+  return Math.max(STUDY_POINTS_MIN, Math.min(STUDY_POINTS_MAX, n));
+}
+
+/* The only fields of a study widget that may persist in state /
+   sync. Anything else a payload (or a bug) attached — token,
+   key, cache, pending deltas — is dropped here, at every sync
+   boundary (extract / merge / apply). Other widget types pass
+   through untouched. */
+function sanitizeWidgetForSync(widget) {
+  if (!widget || typeof widget !== 'object') return widget;
+  if (widget.type === 'jugochou') {
+    return {
+      id: widget.id,
+      type: 'jugochou',
+      size: widget.size || '2x2',
+      direction: widget.direction === 'ja-en' ? 'ja-en' : 'en-ja'
+    };
+  }
+  if (widget.type === 'senmoncho') {
+    return {
+      id: widget.id,
+      type: 'senmoncho',
+      size: widget.size || '2x2',
+      setId: typeof widget.setId === 'string' ? widget.setId : '',
+      setName: typeof widget.setName === 'string' ? widget.setName : ''
+    };
+  }
+  return widget;
+}
+
+function sanitizeWidgetsForSync(widgets) {
+  return (Array.isArray(widgets) ? widgets : []).map((w) =>
+    sanitizeWidgetForSync(w)
+  );
+}
+
+/* Next item to show: lowest points first, shuffled within the
+   same points, never the immediately previous item when any
+   other item exists. rng is injectable for tests. */
+function pickStudyItem(items, excludeId, rng) {
+  const list = (Array.isArray(items) ? items : []).filter(
+    (it) => it && it.id != null
+  );
+  if (!list.length) return null;
+  let pool = list.filter((it) => String(it.id) !== String(excludeId));
+  if (!pool.length) pool = list;
+  const min = Math.min(...pool.map((it) => Number(it.points) || 0));
+  const lowest = pool.filter((it) => (Number(it.points) || 0) === min);
+  const rand = typeof rng === 'function' ? rng : Math.random;
+  const idx = Math.min(
+    lowest.length - 1,
+    Math.max(0, Math.floor(rand() * lowest.length))
+  );
+  return lowest[idx];
+}
+
+/* One answer applied to one word/question in place: points
+   +/-1 clamped, seen/right/wrong/lastSeen updated. Sessions
+   and stats are never touched. */
+function applyStudyDeltaToItem(item, delta, at) {
+  if (!item || typeof item !== 'object') return item;
+  const d = delta > 0 ? 1 : delta < 0 ? -1 : 0;
+  item.points = clampStudyPoints((Number(item.points) || 0) + d);
+  item.seen = (Number(item.seen) || 0) + 1;
+  if (d > 0) item.right = (Number(item.right) || 0) + 1;
+  else if (d < 0) item.wrong = (Number(item.wrong) || 0) + 1;
+  item.lastSeen = Number(at) || Date.now();
+  return item;
+}
+
+/* Apply pending deltas ({id, delta, at}) onto decrypted app
+   data in place, by id. Deltas whose item no longer exists
+   are dropped (the item was deleted in the app meanwhile).
+   Returns how many were applied. */
+function applyStudyDeltasToData(app, data, deltas) {
+  if (!data || typeof data !== 'object') return 0;
+  const byId = new Map();
+  if (app === 'jugochou') {
+    for (const w of Array.isArray(data.words) ? data.words : []) {
+      if (w && w.id != null) byId.set(String(w.id), w);
+    }
+  } else if (app === 'senmoncho') {
+    for (const set of Array.isArray(data.sets) ? data.sets : []) {
+      for (const q of (set && set.questions) || []) {
+        if (q && q.id != null) byId.set(String(q.id), q);
+      }
+    }
+  } else {
+    return 0;
+  }
+  let applied = 0;
+  for (const delta of Array.isArray(deltas) ? deltas : []) {
+    const item = delta && byId.get(String(delta.id));
+    if (!item) continue;
+    applyStudyDeltaToItem(item, delta.delta, delta.at);
+    applied++;
+  }
+  return applied;
+}
+
+function studyMeaningText(meaning) {
+  if (typeof meaning === 'string') return meaning;
+  if (!meaning || typeof meaning !== 'object') return '';
+  return String(meaning.ja || meaning.text || meaning.meaning || '');
+}
+
+/* Display items for a tile, normalised from decrypted data.
+   Only data: images survive (the chrome CSP allows data:
+   images only, and a remote URL in synced data must not make
+   the home screen phone home). */
+function studyItemsOf(app, data) {
+  if (!data || typeof data !== 'object') return [];
+  if (app === 'jugochou') {
+    return (Array.isArray(data.words) ? data.words : [])
+      .filter((w) => w && w.id != null && (w.en || (w.meanings || []).length))
+      .map((w) => ({
+        id: String(w.id),
+        en: String(w.en || ''),
+        meanings: (Array.isArray(w.meanings) ? w.meanings : [])
+          .map(studyMeaningText)
+          .filter(Boolean),
+        memo: typeof w.memo === 'string' ? w.memo : '',
+        points: Number(w.points) || 0
+      }));
+  }
+  if (app === 'senmoncho') {
+    const out = [];
+    for (const set of Array.isArray(data.sets) ? data.sets : []) {
+      if (!set) continue;
+      for (const q of Array.isArray(set.questions) ? set.questions : []) {
+        if (!q || q.id == null) continue;
+        out.push({
+          id: String(q.id),
+          setId: set.id != null ? String(set.id) : '',
+          setName: String(set.name || ''),
+          term: String(q.term || ''),
+          question: String(q.question || ''),
+          answer: String(q.answer || ''),
+          explanation: String(q.explanation || ''),
+          image:
+            typeof q.image === 'string' && q.image.startsWith('data:image/')
+              ? q.image
+              : '',
+          aliases: (Array.isArray(q.aliases) ? q.aliases : []).map(String),
+          points: Number(q.points) || 0
+        });
+      }
+    }
+    return out;
+  }
+  return [];
+}
+
+function studySetsOf(data) {
+  if (!data || !Array.isArray(data.sets)) return [];
+  return data.sets
+    .filter((s) => s && s.id != null)
+    .map((s) => ({
+      id: String(s.id),
+      name: String(s.name || ''),
+      count: Array.isArray(s.questions) ? s.questions.length : 0
+    }));
+}
+
+/* A widget's chosen set, or '' (= all sets) when it is unset
+   or the set has disappeared from the data. */
+function resolveStudySetId(setId, sets) {
+  const id = typeof setId === 'string' ? setId : '';
+  if (!id) return '';
+  return (sets || []).some((s) => String(s.id) === id) ? id : '';
+}
+
 /* Home tile order: bookmarks and widgets share one persisted order
    (state.tileOrder, an array of tile ids). Normalising drops ids
    that no longer exist, de-duplicates, and appends tiles that are
@@ -1763,9 +1955,15 @@ function assessSyncPassphrase(passphrase) {
    client's data) are carried through untouched instead of
    being dropped, so syncing with another client never erases
    its data. The password vault ciphertext ("passwordVault",
-   decided 2026-12-30 to sync encrypted) is carried the same
-   way: a non-null vault is never replaced by null. Fields
-   that must never sync are excluded even if a payload
+   decided 2026-12-30 to sync encrypted) syncs as ciphertext
+   inside the passphrase-encrypted payload (double encryption;
+   the vault PIN is separate from the sync passphrase and
+   neither is ever sent). The newer passwordVaultUpdatedAt
+   wins, a non-null vault is never replaced by null, the
+   Windows-only helloWrap never syncs, and entry deletions
+   propagate via passwordVaultTombstones — the same rules the
+   Android client (SyncClient.mergeData) already applies.
+   Fields that must never sync are excluded even if a payload
    contains them. */
 const SYNC_KNOWN_FIELDS = new Set([
   'syncVersion',
@@ -1780,7 +1978,9 @@ const SYNC_KNOWN_FIELDS = new Set([
   'shortcuts',
   'searchHistory',
   'seededWebApps',
-  'passwordVault'
+  'passwordVault',
+  'passwordVaultUpdatedAt',
+  'passwordVaultTombstones'
 ]);
 const SYNC_NEVER_FIELDS = new Set([
   'tabs',
@@ -1789,7 +1989,14 @@ const SYNC_NEVER_FIELDS = new Set([
   'secret',
   'mode',
   'activeTabId',
-  'activeTabByMode'
+  'activeTabByMode',
+  /* 十語帳 / 千問帳 account material: device-local only, never
+     synced even if a payload somehow carries it. */
+  'studyWidgets',
+  'studyWidgetSecrets',
+  'studySecrets',
+  'jugochouSecrets',
+  'senmonchoSecrets'
 ]);
 
 function syncExtrasOf(data) {
@@ -1802,23 +2009,56 @@ function syncExtrasOf(data) {
   return extras;
 }
 
+/* Vault ciphertext as it may travel: a deep copy without the
+   Windows Hello wrap (DPAPI-bound to one PC; syncing it would
+   be useless elsewhere and must not happen). */
+function vaultForSync(vault) {
+  if (!vault || typeof vault !== 'object') return null;
+  const copy = JSON.parse(JSON.stringify(vault));
+  delete copy.helloWrap;
+  return copy;
+}
+
+/* Deletion tombstones ({id, deletedAt}) merge by id, newest
+   deletion wins — same as Android's mergeTombstones. */
+function mergeVaultTombstones(a, b) {
+  const byId = new Map();
+  for (const list of [a, b]) {
+    for (const t of Array.isArray(list) ? list : []) {
+      if (!t || typeof t.id !== 'string' || !t.id) continue;
+      const at = Number(t.deletedAt) || 0;
+      if (!byId.has(t.id) || at > byId.get(t.id)) byId.set(t.id, at);
+    }
+  }
+  return [...byId.entries()]
+    .map(([id, deletedAt]) => ({ id, deletedAt }))
+    .sort((x, y) => x.deletedAt - y.deletedAt);
+}
+
 function extractSyncData(state, now) {
   const st = state || {};
   const clone = (v) => JSON.parse(JSON.stringify(v == null ? null : v));
+  const extras = st.syncExtras || {};
   return {
-    ...clone(syncExtrasOf(st.syncExtras || {})),
-    passwordVault: clone(
-      st.passwordVault != null
-        ? st.passwordVault
-        : st.syncExtras && st.syncExtras.passwordVault != null
-          ? st.syncExtras.passwordVault
-          : null
+    ...clone(syncExtrasOf(extras)),
+    passwordVault: vaultForSync(
+      st.passwordVault != null ? st.passwordVault : extras.passwordVault
+    ),
+    passwordVaultUpdatedAt:
+      Number(
+        st.passwordVaultUpdatedAt != null
+          ? st.passwordVaultUpdatedAt
+          : extras.passwordVaultUpdatedAt
+      ) || 0,
+    passwordVaultTombstones: mergeVaultTombstones(
+      st.passwordVaultTombstones,
+      extras.passwordVaultTombstones
     ),
     syncVersion: 1,
     updatedAt: now || Date.now(),
     bookmarks: clone(st.bookmarks || []),
     library: clone(st.library || []),
-    widgets: clone(st.widgets || []),
+    widgets: clone(sanitizeWidgetsForSync(st.widgets || [])),
     tileOrder: clone(st.tileOrder || []),
     sections: {
       normal: clone((st.sections && st.sections.normal) || []),
@@ -1860,24 +2100,44 @@ function mergeSyncData(local, remote) {
   const localNewer = (local.updatedAt || 0) >= (remote.updatedAt || 0);
   const newer = localNewer ? local : remote;
   const older = localNewer ? remote : local;
+  /* Vault: non-null always survives; when both sides have one,
+     the newer passwordVaultUpdatedAt wins (payload age breaks
+     ties) — Android's rule. helloWrap is stripped either way. */
+  const localVaultAt = Number(local.passwordVaultUpdatedAt) || 0;
+  const remoteVaultAt = Number(remote.passwordVaultUpdatedAt) || 0;
+  const localVaultNewer =
+    localVaultAt !== remoteVaultAt ? localVaultAt > remoteVaultAt : localNewer;
+  const chosenVault =
+    local.passwordVault != null && remote.passwordVault != null
+      ? localVaultNewer
+        ? local.passwordVault
+        : remote.passwordVault
+      : local.passwordVault != null
+        ? local.passwordVault
+        : remote.passwordVault;
   const merged = {
     // Unknown fields survive the merge (newer side wins), and a
     // non-null password vault is never replaced by null.
     ...syncExtrasOf(older),
     ...syncExtrasOf(newer),
-    passwordVault:
-      local.passwordVault != null && remote.passwordVault != null
-        ? newer.passwordVault
-        : local.passwordVault != null
-          ? local.passwordVault
-          : remote.passwordVault != null
-            ? remote.passwordVault
-            : null,
+    passwordVault: vaultForSync(chosenVault),
+    passwordVaultUpdatedAt:
+      chosenVault != null ? Math.max(localVaultAt, remoteVaultAt) : 0,
+    passwordVaultTombstones: mergeVaultTombstones(
+      local.passwordVaultTombstones,
+      remote.passwordVaultTombstones
+    ),
     syncVersion: 1,
     updatedAt: Math.max(local.updatedAt || 0, remote.updatedAt || 0),
     bookmarks: mergeSyncItems(local.bookmarks, remote.bookmarks, localNewer),
     library: mergeSyncItems(local.library, remote.library, localNewer),
-    widgets: mergeSyncItems(local.widgets, remote.widgets, localNewer),
+    widgets: sanitizeWidgetsForSync(
+      mergeSyncItems(
+        sanitizeWidgetsForSync(local.widgets || []),
+        sanitizeWidgetsForSync(remote.widgets || []),
+        localNewer
+      )
+    ),
     tileOrder: newer.tileOrder || [],
     sections: {
       normal: mergeSyncItems(
@@ -1912,7 +2172,9 @@ function applySyncData(state, data) {
   if (!state || !data || typeof data !== 'object') return state;
   if (Array.isArray(data.bookmarks)) state.bookmarks = data.bookmarks;
   if (Array.isArray(data.library)) state.library = data.library;
-  if (Array.isArray(data.widgets)) state.widgets = data.widgets;
+  if (Array.isArray(data.widgets)) {
+    state.widgets = sanitizeWidgetsForSync(data.widgets);
+  }
   if (Array.isArray(data.tileOrder)) state.tileOrder = data.tileOrder;
   if (data.sections) {
     if (!state.sections) state.sections = {};
@@ -1945,7 +2207,15 @@ function applySyncData(state, data) {
   // next extract sends them back instead of erasing them.
   state.syncExtras = syncExtrasOf(data);
   if (data.passwordVault != null) {
-    state.passwordVault = data.passwordVault;
+    state.passwordVault = vaultForSync(data.passwordVault);
+    state.passwordVaultUpdatedAt =
+      Number(data.passwordVaultUpdatedAt) || 0;
+  }
+  if (Array.isArray(data.passwordVaultTombstones)) {
+    state.passwordVaultTombstones = mergeVaultTombstones(
+      state.passwordVaultTombstones,
+      data.passwordVaultTombstones
+    );
   }
   return state;
 }
@@ -2093,6 +2363,19 @@ const ParadoxLogic = {
   shortcutLabel,
   formatRemaining,
   evalExpression,
+  STUDY_WIDGET_TYPES,
+  STUDY_POINTS_MIN,
+  STUDY_POINTS_MAX,
+  isStudyWidgetType,
+  clampStudyPoints,
+  sanitizeWidgetForSync,
+  sanitizeWidgetsForSync,
+  pickStudyItem,
+  applyStudyDeltaToItem,
+  applyStudyDeltasToData,
+  studyItemsOf,
+  studySetsOf,
+  resolveStudySetId,
   normalizeTileOrder,
   removeSeededLineBookmarks,
   moveTileOrder,
@@ -2127,6 +2410,8 @@ const ParadoxLogic = {
   extractSyncData,
   mergeSyncData,
   applySyncData,
+  vaultForSync,
+  mergeVaultTombstones,
   EXT_EVENT_PERMISSIONS,
   EXT_EVENT_QUEUE_MAX,
   pushExtEvent,

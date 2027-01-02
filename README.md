@@ -269,9 +269,12 @@ https://example.com/paradox-sync）として動かす形が標準で、
 専用ポートは公開しない。サーバーURL・トークン・
 パスフレーズを入力して有効化する。ブックマーク・書庫・設定・
 セクション構成（通常／一時）・ウィジェット配置・タイル順序・
-ショートカット・通常モードの検索履歴が対象で、パスワード保管庫・
-クッキー（ログイン状態）・シークレット／一時モードのデータは
-同期しない。データはパスフレーズで暗号化（scrypt＋AES-256-GCM）
+ショートカット・通常モードの検索履歴が対象。パスワード保管庫は
+暗号化したまま（同期パスフレーズで暗号化した同期データの中に、
+保管庫の暗号文が入る二重暗号化）同期し、携帯側ではPIN／生体認証で
+解錠する。同期パスフレーズと保管庫PINは別物で、どちらも送らない。
+Windows HelloラップはPC専用のため同期しない。クッキー
+（ログイン状態）・シークレット／一時モードのデータは同期しない。データはパスフレーズで暗号化（scrypt＋AES-256-GCM）
 してから送り、サーバーは暗号文だけを預かる。パスフレーズは
 サーバーへ送られない。新規設定・変更時は、12文字未満や
 よく使われるもの、繰り返し・連続した文字、短い数字だけ／
@@ -280,10 +283,19 @@ https://example.com/paradox-sync）として動かす形が標準で、
 ローカル保存する。変更時は自動同期（デバウンス）し、
 「今すぐ同期」もできる。競合時は項目単位で統合し、サーバーの
 バージョン検出で古い書き込みが新しいデータを潰すことはない
-（削除の伝播はしないため、消した項目が相手側から戻る場合がある）。
+（ブックマーク等の削除は伝播しないため、消した項目が相手側から
+戻る場合がある。保管庫の項目削除は墓標で伝播する）。
 最終同期時刻とエラーは同期画面に表示される。
 
-更新（自動更新）：設定→高度な設定の「更新」に更新サーバーURL
+更新（自動更新）：起動時にGitHubリリース
+（ParadoX-Browser/ParadoX）を確認し、新しいW版／L版があれば
+「アップデートが来ました！ダウンロードしますか？」と案内する
+（Android版と同じ。「あとで」は翌日に改めて案内し、設定→高度な
+設定→更新で自動確認を切れる。手動確認もそこから。GitHub APIの
+回数制限に当たった場合はatomフィード経由へ切り替え、失敗時は
+黙って1分後に1回だけ再試行する。ダウンロードは公開SHA-256と
+照合してから保持する）。あわせて、設定→高度な設定の「更新」に
+更新サーバーURL
 （同期サーバーと同じ https://example.com/paradox-sync 形式）を
 入れると、起動時と手動で更新を確認し、新しい版があれば通知する。
 同期未設定でも使える。フィードは version・変更メモ（notes）・
@@ -328,8 +340,10 @@ requireしない。エンジン更新時は層だけ直せばよく、Android版
 
 拡張機能：右上メニューの「拡張機能」から、Chrome拡張機能の
 フォルダ（manifest.jsonのあるフォルダ）やzip / CRXファイルを選んで
-追加できる。同じ画面の下には ParadoX Hub の一覧も出て、掲載された
-拡張機能を「入れる」で直接追加できる（zipをダウンロードして
+追加できる。同じ画面の下には ParadoX Hub の一覧も出る（写真・
+名前・概要のカード形式で、押すと対応OS・監査・権限などの詳細が
+展開する。検索もできる）。掲載された拡張機能を「入れる」で直接
+追加できる（zipをダウンロードして
 SHA-256を照合し、確認画面を通ってから有効化。新しい版が載ると
 「更新」と出る）。Hubの一覧は既定で
 `https://paradox-browser.github.io/ParadoX-Hub/registry.json` を
@@ -396,7 +410,7 @@ Linux版はFlatpakで配布する（Arch / CachyOS / Ubuntu等、Flatpakが
 
 ```sh
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install --user ./ParadoX-L1.0.2-x86_64.flatpak
+flatpak install --user ./ParadoX-L1.1.0-x86_64.flatpak
 flatpak run org.paradox.browser
 ```
 
@@ -411,13 +425,13 @@ GPU、音声、ネットワーク、ダウンロードフォルダへの書き�
 ### tar.gz
 
 ```sh
-tar xzf paradox-browser-1.0.2.tar.gz
-./paradox-browser-1.0.2/paradox-browser
+tar xzf paradox-browser-1.1.0.tar.gz
+./paradox-browser-1.1.0/paradox-browser
 ```
 
 ### Arch Linux / CachyOSパッケージ（PKGBUILD）
 
-同梱の `paradox-1.0.2.tar.gz`（ソース）と `PKGBUILD` を同じディレクトリに置いて：
+同梱の `paradox-1.1.0.tar.gz`（ソース）と `PKGBUILD` を同じディレクトリに置いて：
 
 ```sh
 makepkg -si
@@ -428,7 +442,7 @@ makepkg -si
 
 ### Windows
 
-`ParadoX-W1.0.2-win-x64-unpacked.zip` を展開し、フォルダ内の
+`ParadoX-W1.1.0-win-x64-unpacked.zip` を展開し、フォルダ内の
 `ParadoX.exe` を実行する（zipの中身を直接実行しないこと）。
 署名なしのためSmartScreen警告が出たら「詳細情報」→「実行」。
 

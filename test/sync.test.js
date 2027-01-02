@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const L = require('../src/logic');
 const Sync = require('../src/sync');
 
-test('sync payload: excludes secret, tabs, cookies, vault', () => {
+test('sync payload: excludes secret, tabs, cookies', () => {
   const data = L.extractSyncData(
     {
       bookmarks: [{ id: 'b1', title: 'A', url: 'https://a.example/' }],
@@ -310,4 +310,43 @@ test('sync merge: unknown fields and vault ciphertext survive', () => {
     version: 2,
     blob: 'ciphertext'
   });
+});
+
+test('sync vault: newer updatedAt wins, helloWrap stripped, tombstones merge', () => {
+  const base = { bookmarks: [], sections: { normal: [], temp: [] } };
+  const local = {
+    ...L.extractSyncData(base, 5000),
+    passwordVault: { version: 2, blob: 'local', helloWrap: { data: 'x' } },
+    passwordVaultUpdatedAt: 1000,
+    passwordVaultTombstones: [{ id: 'pw-a', deletedAt: 10 }]
+  };
+  const remote = {
+    ...L.extractSyncData(base, 2000),
+    passwordVault: { version: 2, blob: 'remote', helloWrap: { data: 'y' } },
+    passwordVaultUpdatedAt: 3000,
+    passwordVaultTombstones: [
+      { id: 'pw-a', deletedAt: 20 },
+      { id: 'pw-b', deletedAt: 5 }
+    ]
+  };
+  const merged = L.mergeSyncData(local, remote);
+  // Remote vault is newer even though the local payload is.
+  assert.strictEqual(merged.passwordVault.blob, 'remote');
+  assert.ok(!('helloWrap' in merged.passwordVault));
+  assert.strictEqual(merged.passwordVaultUpdatedAt, 3000);
+  assert.deepStrictEqual(merged.passwordVaultTombstones, [
+    { id: 'pw-b', deletedAt: 5 },
+    { id: 'pw-a', deletedAt: 20 }
+  ]);
+  // Extract also strips helloWrap from a carried vault.
+  const extracted = L.extractSyncData(
+    {
+      ...base,
+      passwordVault: local.passwordVault,
+      passwordVaultUpdatedAt: 1000
+    },
+    6000
+  );
+  assert.ok(!('helloWrap' in extracted.passwordVault));
+  assert.strictEqual(extracted.passwordVaultUpdatedAt, 1000);
 });

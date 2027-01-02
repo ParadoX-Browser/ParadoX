@@ -324,3 +324,34 @@ test('fetchSyncServers reads the registry over localhost', async () => {
     server.close();
   }
 });
+
+test('parseRegistry carries card fields (summary/icon/platforms/audit)', () => {
+  const entries = Hub.parseRegistry({
+    entries: [
+      {
+        ...GOOD,
+        summary: 'short summary',
+        icon: 'https://example.com/icon.png',
+        screenshots: [
+          'https://example.com/shot.png',
+          'http://evil.example/x.png'
+        ],
+        platforms: ['windows', 'linux', 'android', 'plan9'],
+        audit: 'verified',
+        network: 'no network',
+        license: 'MIT',
+        paradoxRange: '>=1.0.1'
+      },
+      { ...GOOD, id: 'bad-icon', icon: 'http://example.com/icon.png' }
+    ]
+  });
+  const card = entries.find((e) => e.id === 'sample-ext');
+  assert.strictEqual(card.summary, 'short summary');
+  assert.strictEqual(card.icon, 'https://example.com/icon.png');
+  assert.deepStrictEqual(card.screenshots, ['https://example.com/shot.png']);
+  assert.deepStrictEqual(card.platforms, ['windows', 'linux', 'android']);
+  assert.strictEqual(card.audit, 'verified');
+  assert.strictEqual(card.network, 'no network');
+  // A non-https icon is dropped, the entry itself stays.
+  assert.strictEqual(entries.find((e) => e.id === 'bad-icon').icon, '');
+});

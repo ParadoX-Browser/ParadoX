@@ -509,6 +509,11 @@ function switchMode(mode) {
   );
   if (target) activateTab(target.id);
   else newTab(mode, state.activeSection[mode]);
+  /* The automatic GitHub update check waits for normal mode. */
+  if (mode === 'normal' && typeof maybeCheckGithubUpdate === 'function') {
+    if (pendingGithubUpdate) showGithubUpdateDialog(pendingGithubUpdate);
+    else maybeCheckGithubUpdate(false);
+  }
 }
 function currentNode(tab) {
   return tab ? tab.nodes[tab.currentNodeId] : null;
@@ -2217,6 +2222,20 @@ const WIDGET_TYPES = [
     glyph: '⌕',
     desc: 'そのまま検索・移動',
     size: '2x1'
+  },
+  {
+    type: 'jugochou',
+    label: '十語帳',
+    glyph: '十',
+    desc: '単語を1つずつ',
+    size: '2x2'
+  },
+  {
+    type: 'senmoncho',
+    label: '千問帳',
+    glyph: '千',
+    desc: '問題を1つずつ',
+    size: '2x2'
   }
 ];
 const WIDGET_LABELS = {};
@@ -2270,6 +2289,8 @@ function makeWidget(type) {
     };
   }
   if (type === 'search') return { ...base, engine: 'default' };
+  if (type === 'jugochou') return { ...base, direction: 'en-ja' };
+  if (type === 'senmoncho') return { ...base, setId: '', setName: '' };
   return base;
 }
 
@@ -2642,6 +2663,311 @@ function timerRemaining(widget, now) {
   return (widget.minutes || 5) * 60 * 1000;
 }
 
+/* ---------- 十語帳 / 千問帳 widgets ----------
+   The tile is a thin view over the main process client
+   (src/study-widgets.js): account token, data key, decrypted
+   cache and pending deltas never enter renderer state, so
+   they cannot be persisted or synced. What the renderer
+   holds is only the current view (items to show) and, per
+   widget, which item is up and whether its answer is shown —
+   session memory, dropped on reload. A study widget that
+   arrives via ParadoX sync therefore shows as 未接続 here
+   until this device logs in. */
+const studyViews = { jugochou: null, senmoncho: null };
+const studyViewAt = { jugochou: 0, senmoncho: 0 };
+const studyViewLoading = new Set();
+const studyRefreshTimers = {};
+const studySessions = new Map(); // widgetId -> {itemId,lastId,revealed,configKey}
+
+function studyErrorText(code) {
+  if (code === 'not-enabled') {
+    return tr('先にアプリで同期を有効化してください');
+  }
+  if (code === 'bad-credentials') {
+    return tr('ユーザー名かパスワードが違います');
+  }
+  if (code === 'decrypt-failed' || code === 'bad-data') {
+    return tr('データを読めませんでした');
+  }
+  return tr('接続できませんでした');
+}
+
+/* Fetch (or re-fetch) one app's view from main. Main throttles
+   the network refresh to 120s and retries pending write-backs;
+   the renderer additionally avoids an IPC per render. */
+function ensureStudyView(app, force) {
+  if (!L.isStudyWidgetType(app)) return Promise.resolve(null);
+  if (studyViewLoading.has(app)) return Promise.resolve(studyViews[app]);
+  const nowMs = Date.now();
+  if (!force && studyViews[app] && nowMs - studyViewAt[app] < 15000) {
+    return Promise.resolve(studyViews[app]);
+  }
+  studyViewLoading.add(app);
+  studyViewAt[app] = nowMs;
+  return api
+    .studyView(app, !!force)
+    .then((res) => {
+      if (res && res.ok) studyViews[app] = res.view;
+      else if (!studyViews[app]) {
+        studyViews[app] = {
+          app,
+          connected: false,
+          user: '',
+          pending: 0,
+          items: [],
+          sets: [],
+          lastError: (res && res.error) || 'network'
+        };
+      }
+      return studyViews[app];
+    })
+    .catch(() => studyViews[app])
+    .finally(() => {
+      studyViewLoading.delete(app);
+      if (state && activeTab() && isHome(activeTab()) && !widgetGalleryOpen) {
+        renderHome();
+      }
+    });
+}
+
+function clearStudySessions(app) {
+  for (const w of state.widgets || []) {
+    if (!app || w.type === app) studySessions.delete(w.id);
+  }
+}
+
+function openStudyLogin(app) {
+  const label = tr(WIDGET_LABELS[app] || '');
+  openDialog(
+    label,
+    (body) => {
+      body.appendChild(
+        el('div', 'clear-note', tr('アプリと同じアカウント'))
+      );
+      const user = document.createElement('input');
+      user.type = 'text';
+      user.autocomplete = 'username';
+      user.placeholder = tr('ユーザー名');
+      user.setAttribute('aria-label', tr('ユーザー名'));
+      const known =
+        (studyViews[app] && studyViews[app].user) ||
+        (studyViews.jugochou && studyViews.jugochou.user) ||
+        (studyViews.senmoncho && studyViews.senmoncho.user) ||
+        '';
+      user.value = known;
+      const pass = document.createElement('input');
+      pass.type = 'password';
+      pass.autocomplete = 'current-password';
+      pass.placeholder = tr('パスワード');
+      pass.setAttribute('aria-label', tr('パスワード'));
+      const error = el('div', 'study-login-error', '');
+      error.hidden = true;
+      body.append(user, pass, error);
+      const row = el('div', 'dialog-actions');
+      const cancel = el('button', '', tr('キャンセル'));
+      cancel.onclick = () => hidePanel('dialog');
+      const ok = iconButton('primary', 'key', tr('ログイン'));
+      const submit = async () => {
+        const username = user.value.trim();
+        const password = pass.value;
+        pass.value = '';
+        if (!username || !password) {
+          error.textContent = tr('ユーザー名かパスワードが違います');
+          error.hidden = false;
+          return;
+        }
+        ok.disabled = true;
+        setIconLabel(ok, 'key', tr('接続中…'));
+        const res = await api.studyLogin(app, username, password);
+        ok.disabled = false;
+        setIconLabel(ok, 'key', tr('ログイン'));
+        if (res && res.ok) {
+          studyViews[app] = res.view;
+          studyViewAt[app] = Date.now();
+          clearStudySessions(app);
+          hidePanel('dialog');
+          showToast(label + tr('に接続しました'));
+          renderHome();
+        } else {
+          error.textContent = studyErrorText(res && res.error);
+          error.hidden = false;
+          pass.focus();
+        }
+      };
+      ok.onclick = submit;
+      for (const input of [user, pass]) {
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') submit();
+        });
+      }
+      row.append(cancel, ok);
+      body.appendChild(row);
+      setTimeout(() => (known ? pass : user).focus(), 0);
+    },
+    'book'
+  );
+}
+
+function studySessionFor(widget, items) {
+  const configKey =
+    widget.type === 'jugochou'
+      ? widget.direction || 'en-ja'
+      : widget.setId || '';
+  let session = studySessions.get(widget.id);
+  if (!session || session.configKey !== configKey) {
+    session = { itemId: null, lastId: null, revealed: false, configKey };
+    studySessions.set(widget.id, session);
+  }
+  let item = items.find((it) => it.id === session.itemId) || null;
+  if (!item) {
+    item = L.pickStudyItem(items, session.lastId);
+    session.itemId = item ? item.id : null;
+    session.revealed = false;
+  }
+  return { session, item };
+}
+
+function renderStudyWidget(tile, widget, label) {
+  const app = widget.type;
+  ensureStudyView(app, false);
+  const view = studyViews[app];
+  label();
+  if (!view) {
+    tile.appendChild(el('div', 'widget-empty', tr('接続中…')));
+    return;
+  }
+  if (!view.connected) {
+    const btn = el('button', 'study-connect');
+    btn.appendChild(
+      el('span', 'study-connect-glyph', app === 'jugochou' ? '十' : '千')
+    );
+    btn.appendChild(el('span', '', tr('ログイン')));
+    btn.title = tr('ログイン');
+    btn.onclick = () => openStudyLogin(app);
+    tile.appendChild(btn);
+    return;
+  }
+  let items = view.items || [];
+  if (app === 'senmoncho') {
+    const setId = L.resolveStudySetId(widget.setId, view.sets || []);
+    if (widget.setId && !setId) {
+      /* The chosen set is gone: fall back to all sets. */
+      widget.setId = '';
+      widget.setName = '';
+      save();
+    }
+    if (setId) items = items.filter((it) => it.setId === setId);
+  }
+  if (!items.length) {
+    tile.appendChild(
+      el(
+        'div',
+        'widget-empty',
+        tr(app === 'jugochou' ? '単語なし' : '問題なし')
+      )
+    );
+    const retry = el('button', 'widget-btn', tr('再読み込み'));
+    retry.onclick = () => ensureStudyView(app, true);
+    tile.appendChild(retry);
+    return;
+  }
+  const { session, item } = studySessionFor(widget, items);
+  if (!item) return;
+
+  const promptText =
+    app === 'jugochou'
+      ? widget.direction === 'ja-en'
+        ? item.meanings.join('、')
+        : item.en
+      : item.question || item.term;
+  const answerText =
+    app === 'jugochou'
+      ? widget.direction === 'ja-en'
+        ? item.en
+        : item.meanings.join('、')
+      : item.answer;
+  const subText =
+    app === 'senmoncho' && item.question && item.term ? item.term : '';
+
+  const main = el('button', 'study-main');
+  main.title = session.revealed ? '' : tr('答えを見る');
+  if (subText) main.appendChild(el('div', 'study-sub', subText));
+  main.appendChild(el('div', 'study-prompt', promptText));
+  if (item.image) {
+    const img = document.createElement('img');
+    img.className = 'study-image';
+    img.src = item.image;
+    img.alt = '';
+    img.draggable = false;
+    main.appendChild(img);
+  }
+  if (session.revealed) {
+    main.appendChild(el('div', 'study-answer', answerText));
+    const extra =
+      app === 'jugochou'
+        ? item.memo
+        : [item.aliases && item.aliases.length ? item.aliases.join('、') : '',
+           item.explanation]
+            .filter(Boolean)
+            .join('\n');
+    if (extra) main.appendChild(el('div', 'study-extra', extra));
+  } else {
+    main.appendChild(el('div', 'study-hint', tr('答えを見る')));
+  }
+  main.onclick = () => {
+    if (tileDragJustEnded || session.revealed) return;
+    session.revealed = true;
+    renderHome();
+  };
+  tile.appendChild(main);
+
+  if (session.revealed) {
+    const row = el('div', 'widget-btn-row study-answer-row');
+    const judge = (ok) => {
+      /* Reflect locally at once; main records the pending
+         delta and writes it back debounced. */
+      item.points = L.clampStudyPoints(item.points + (ok ? 1 : -1));
+      view.pending = (view.pending || 0) + 1;
+      session.lastId = item.id;
+      const next = L.pickStudyItem(items, item.id);
+      session.itemId = next ? next.id : null;
+      session.revealed = false;
+      renderHome();
+      api.studyAnswer(app, item.id, ok).then((res) => {
+        if (res && !res.ok) showToast(studyErrorText(res.error));
+      });
+      /* Main writes back debounced; refresh shortly after so
+         the 未送信 count and points settle to the server's. */
+      clearTimeout(studyRefreshTimers[app]);
+      studyRefreshTimers[app] = setTimeout(
+        () => ensureStudyView(app, true),
+        2800
+      );
+    };
+    const good = el(
+      'button',
+      'widget-btn study-good',
+      app === 'senmoncho' ? '○' : tr('わかった')
+    );
+    good.title = tr('わかった');
+    good.onclick = () => judge(true);
+    const bad = el(
+      'button',
+      'widget-btn study-bad',
+      app === 'senmoncho' ? '×' : tr('まだ')
+    );
+    bad.title = tr('まだ');
+    bad.onclick = () => judge(false);
+    row.append(good, bad);
+    tile.appendChild(row);
+  }
+  if (view.pending) {
+    tile.appendChild(
+      el('span', 'study-pending', tr('未送信') + ' ' + view.pending)
+    );
+  }
+}
+
 function renderWidget(widget) {
   const tile = el(
     'div',
@@ -2924,6 +3250,8 @@ function renderWidget(widget) {
     row.appendChild(btn);
     tile.append(input, row);
     label();
+  } else if (L.isStudyWidgetType(widget.type)) {
+    renderStudyWidget(tile, widget, label);
   }
   return tile;
 }
@@ -3342,6 +3670,108 @@ function openWidgetMenu(widget, x, y) {
         )
       )
     );
+  } else if (L.isStudyWidgetType(widget.type)) {
+    const app = widget.type;
+    if (!studyViews[app]) {
+      /* Sets / connection state come from main's cache; reopen
+         once they land so the menu is not stuck on 全部のみ. */
+      ensureStudyView(app, false).then(() => {
+        if (
+          widgetMenuTarget &&
+          widgetMenuTarget.kind === 'widget' &&
+          widgetMenuTarget.id === widget.id &&
+          !$('#widget-menu-panel').hidden
+        ) {
+          openWidgetMenu(widget, x, y);
+        }
+      });
+    }
+    if (app === 'jugochou') {
+      body.appendChild(
+        editRow(
+          tr('方向'),
+          editSegment(
+            [
+              ['en-ja', tr('英→日')],
+              ['ja-en', tr('日→英')]
+            ],
+            widget.direction === 'ja-en' ? 'ja-en' : 'en-ja',
+            (v) => {
+              widget.direction = v;
+              studySessions.delete(widget.id);
+              refresh();
+            }
+          )
+        )
+      );
+    } else {
+      const view = studyViews[app];
+      const sets = (view && view.sets) || [];
+      const current = L.resolveStudySetId(widget.setId, sets);
+      body.appendChild(
+        editRow(
+          tr('問題集'),
+          editSelect(
+            [['', tr('全部')], ...sets.map((set) => [set.id, set.name])],
+            current,
+            (v) => {
+              widget.setId = v;
+              const set = sets.find((entry) => entry.id === v);
+              widget.setName = set ? set.name : '';
+              studySessions.delete(widget.id);
+              refresh();
+            }
+          )
+        )
+      );
+    }
+    const view = studyViews[app];
+    body.appendChild(
+      editRow(
+        tr('接続'),
+        el(
+          'span',
+          'study-conn-state',
+          view && view.connected ? view.user : tr('未接続')
+        )
+      )
+    );
+    const loginBtn = iconButton(
+      'primary-wide',
+      'key',
+      view && view.connected ? tr('再接続') : tr('ログイン')
+    );
+    loginBtn.onclick = () => {
+      hidePanel('widget-menu-panel');
+      openStudyLogin(app);
+    };
+    body.appendChild(loginBtn);
+    if (view && view.connected) {
+      const syncBtn = iconButton('primary-wide', 'sync', tr('同期'));
+      syncBtn.onclick = async () => {
+        syncBtn.disabled = true;
+        const res = await api.studyFlush(app);
+        if (res && res.ok) studyViews[app] = res.view;
+        await ensureStudyView(app, true);
+        clearStudySessions(app);
+        refresh();
+      };
+      body.appendChild(syncBtn);
+      const disconnectBtn = iconButton(
+        'primary-wide',
+        'x',
+        tr('切断'),
+        tr('この端末の接続とキャッシュを消す')
+      );
+      disconnectBtn.onclick = async () => {
+        const res = await api.studyDisconnect(app);
+        if (res && res.ok) studyViews[app] = res.view;
+        studyViewAt[app] = Date.now();
+        clearStudySessions(app);
+        refresh();
+      };
+      body.appendChild(disconnectBtn);
+    }
   }
 
   const del = iconButton(
@@ -3351,6 +3781,7 @@ function openWidgetMenu(widget, x, y) {
     tr('このウィジェットを削除')
   );
   del.onclick = () => {
+    studySessions.delete(widget.id);
     state.widgets = state.widgets.filter((w) => w.id !== widget.id);
     hidePanel('widget-menu-panel');
     render();
@@ -5034,6 +5465,11 @@ function openExtensionsDialog() {
     const hubHead = el('div', 'ext-confirm-head');
     setIconLabel(hubHead, 'globe', 'ParadoX Hub');
     body.appendChild(hubHead);
+    const hubSearch = document.createElement('input');
+    hubSearch.type = 'search';
+    hubSearch.className = 'hub-search';
+    hubSearch.placeholder = tr('Hubを検索');
+    body.appendChild(hubSearch);
     const hubBox = el('div', 'ext-list ext-hub-list');
     body.appendChild(hubBox);
     const closeRow = el('div', 'dialog-actions');
@@ -5183,85 +5619,144 @@ function openExtensionsDialog() {
 
     const hubRegistryUrl = () =>
       (state.settings && state.settings.hubRegistryUrl) || '';
-    const drawHub = (entries) => {
+    /* Hub cards, same shape as Android / the Hub web page:
+       photo, big name and a small summary on the surface;
+       tapping expands the detail (platforms, audit,
+       permissions, install). Install still goes through the
+       hash verification + confirmation screen in main. */
+    let hubEntries = [];
+    const hubExpanded = new Set();
+    const PLATFORM_LABELS = {
+      windows: 'Windows',
+      linux: 'Linux',
+      android: 'Android',
+      ios: 'iOS'
+    };
+    const drawHub = () => {
+      const query = hubSearch.value.trim().toLowerCase();
+      const entries = hubEntries.filter((entry) => {
+        if (!query) return true;
+        return [entry.name, entry.summary, entry.description, entry.author]
+          .filter(Boolean)
+          .some((text) => text.toLowerCase().includes(query));
+      });
       hubBox.innerHTML = '';
       if (!entries.length) {
         hubBox.appendChild(
-          el('div', 'clear-note', tr('Hubに拡張機能はありません'))
+          el(
+            'div',
+            'clear-note',
+            query ? tr('見つかりませんでした') : tr('Hubに拡張機能はありません')
+          )
         );
         return;
       }
       for (const entry of entries) {
-        const row = el('div', 'ext-row');
-        const span = icon('puzzle');
-        span.classList.add('ext-icon');
-        row.appendChild(span);
-        const main = el('div', 'ext-main');
-        main.appendChild(
-          el(
-            'div',
-            'ext-name',
-            entry.name + (entry.version ? '  v' + entry.version : '')
-          )
-        );
-        if (entry.description) {
-          main.appendChild(el('div', 'ext-desc', entry.description));
+        const card = el('div', 'hub-card');
+        const head = el('button', 'hub-card-head');
+        head.type = 'button';
+        const photo = entry.icon || (entry.screenshots || [])[0];
+        if (photo) {
+          const img = document.createElement('img');
+          img.className = 'hub-card-photo';
+          img.src = photo;
+          img.alt = '';
+          img.loading = 'lazy';
+          head.appendChild(img);
+        } else {
+          const span = icon('puzzle');
+          span.classList.add('hub-card-photo', 'hub-card-photo-fallback');
+          head.appendChild(span);
         }
-        const meta = [
-          entry.author,
-          entry.tier === 'verified'
-            ? tr('審査済み')
-            : tr('リンクのみ・自己責任')
-        ]
-          .filter(Boolean)
-          .join(' / ');
-        if (meta) main.appendChild(el('div', 'ext-desc', meta));
-        if (entry.permissions && entry.permissions.length) {
-          main.appendChild(
-            el('div', 'ext-desc', tr('権限：') + entry.permissions.join(', '))
-          );
+        const titles = el('div', 'hub-card-titles');
+        titles.appendChild(el('div', 'hub-card-name', entry.name));
+        const summary = entry.summary || entry.description;
+        if (summary) {
+          titles.appendChild(el('div', 'hub-card-summary', summary));
         }
-        row.appendChild(main);
-        const controls = el('div', 'ext-controls');
-        const b = el(
-          'button',
-          entry.state === 'installed' ? '' : 'primary',
-          entry.state === 'installed'
-            ? tr('導入済み')
-            : entry.state === 'update'
-              ? tr('更新')
-              : tr('入れる')
+        head.appendChild(titles);
+        head.appendChild(
+          el('div', 'hub-card-chevron', hubExpanded.has(entry.id) ? '▾' : '▸')
         );
-        b.disabled = entry.state === 'installed';
-        b.onclick = async () => {
-          b.disabled = true;
-          showError('');
-          try {
-            const res = await api.extHubInstall(hubRegistryUrl(), entry.id);
-            if (res.ok && res.pending) {
-              openExtensionConfirm(res.pending);
-              return;
-            }
-            showError(tr('追加できませんでした：') + res.error);
-            draw(res.list);
-          } catch (_e) {
-            showError(tr('追加できませんでした'));
-          } finally {
-            b.disabled = entry.state === 'installed';
-          }
+        head.onclick = () => {
+          if (hubExpanded.has(entry.id)) hubExpanded.delete(entry.id);
+          else hubExpanded.add(entry.id);
+          drawHub();
         };
-        controls.appendChild(b);
-        row.appendChild(controls);
-        hubBox.appendChild(row);
+        card.appendChild(head);
+        if (hubExpanded.has(entry.id)) {
+          const detail = el('div', 'hub-card-detail');
+          if (entry.description && entry.description !== summary) {
+            detail.appendChild(el('div', 'ext-desc', entry.description));
+          }
+          const meta = [
+            entry.version ? 'v' + entry.version : '',
+            entry.author,
+            (entry.platforms || [])
+              .map((p) => PLATFORM_LABELS[p] || p)
+              .join(' / '),
+            entry.tier === 'verified' || entry.audit === 'verified'
+              ? tr('審査済み')
+              : tr('リンクのみ・自己責任'),
+            entry.license
+          ]
+            .filter(Boolean)
+            .join(' / ');
+          if (meta) detail.appendChild(el('div', 'ext-desc', meta));
+          if (entry.permissions && entry.permissions.length) {
+            detail.appendChild(
+              el('div', 'ext-desc', tr('権限：') + entry.permissions.join(', '))
+            );
+          }
+          if (entry.network) {
+            detail.appendChild(
+              el('div', 'ext-desc', tr('通信：') + entry.network)
+            );
+          }
+          const controls = el('div', 'dialog-actions hub-card-actions');
+          const b = el(
+            'button',
+            entry.state === 'installed' ? '' : 'primary',
+            entry.state === 'installed'
+              ? tr('導入済み')
+              : entry.state === 'update'
+                ? tr('更新')
+                : tr('入れる')
+          );
+          b.disabled = entry.state === 'installed';
+          b.onclick = async () => {
+            b.disabled = true;
+            showError('');
+            try {
+              const res = await api.extHubInstall(hubRegistryUrl(), entry.id);
+              if (res.ok && res.pending) {
+                openExtensionConfirm(res.pending);
+                return;
+              }
+              showError(tr('追加できませんでした：') + res.error);
+              draw(res.list);
+            } catch (_e) {
+              showError(tr('追加できませんでした'));
+            } finally {
+              b.disabled = entry.state === 'installed';
+            }
+          };
+          controls.appendChild(b);
+          detail.appendChild(controls);
+          card.appendChild(detail);
+        }
+        hubBox.appendChild(card);
       }
     };
+    hubSearch.oninput = () => drawHub();
     const loadHub = async () => {
       hubBox.innerHTML = '';
       hubBox.appendChild(el('div', 'clear-note', tr('読み込み中…')));
       try {
         const res = await api.extHubList(hubRegistryUrl());
         if (res.ok) {
-          drawHub(res.entries || []);
+          hubEntries = res.entries || [];
+          drawHub();
         } else {
           hubBox.innerHTML = '';
           hubBox.appendChild(
@@ -7274,8 +7769,10 @@ async function pickBackgroundImages(target, rerender) {
    process with the user's passphrase, so the server only ever
    holds ciphertext. Bookmarks / library / settings / sections
    (normal+temp) / widgets / tile order / shortcuts / normal
-   search history sync; password vault, cookies and
-   secret/temp data never do (logic.extractSyncData). */
+   search history sync, and the password vault syncs as
+   ciphertext inside the payload (main injects/adopts it;
+   helloWrap never leaves this PC). Cookies and secret/temp
+   data never sync (logic.extractSyncData). */
 let syncStatusCache = null;
 let syncTimer = null;
 let lastSyncedHash = null;
@@ -7715,8 +8212,201 @@ async function checkUpdate(manual) {
   }
   return res;
 }
+/* GitHub release announcement, mirroring Android: automatic
+   check once per launch (normal mode only, not during
+   onboarding), "あとで" snoozes that version until tomorrow,
+   failures stay silent and retry once after a minute, and
+   the download is SHA-256-verified in main before staging. */
+let githubUpdateChecked = false;
+let githubUpdateRetryDone = false;
+let githubUpdateRunning = false;
+let pendingGithubUpdate = null;
+
+function githubUpdateSnoozed(label) {
+  const status = updateStatusCache || {};
+  if (!label || status.githubSnoozedLabel !== label) return false;
+  const at = new Date(status.githubSnoozedAt || 0);
+  const now = new Date();
+  return (
+    at.getFullYear() === now.getFullYear() &&
+    at.getMonth() === now.getMonth() &&
+    at.getDate() === now.getDate()
+  );
+}
+
+async function snoozeGithubUpdate(label) {
+  pendingGithubUpdate = null;
+  await api.updateConfigure({ githubSnoozeLabel: label }).catch(() => null);
+  await refreshUpdateStatus();
+}
+
+function showGithubUpdateDialog(update) {
+  const status = updateStatusCache || {};
+  openDialog(tr('アップデートが来ました！'), (body) => {
+    const lines = [
+      tr('新しいバージョン ') +
+        update.label +
+        tr(' があります（現在 ') +
+        (status.versionLabel || status.version || '') +
+        tr('）。'),
+      tr('ダウンロードしますか？')
+    ];
+    if (update.size > 0) {
+      lines.push(tr('サイズ: ') + formatBytes(update.size));
+    }
+    lines.push(
+      update.sha256
+        ? tr('ダウンロード後にSHA-256を照合します。')
+        : tr('公開ハッシュが無いため、照合なしでダウンロードします。')
+    );
+    body.appendChild(el('div', 'setting-note', lines.join('\n')));
+    const actions = el('div', 'dialog-actions');
+    const later = el('button', '', tr('あとで'));
+    later.onclick = async () => {
+      hidePanel('dialog');
+      await snoozeGithubUpdate(update.label);
+    };
+    actions.appendChild(later);
+    if (update.notesUrl) {
+      const notes = el('button', '', tr('リリースノート'));
+      notes.onclick = () => {
+        pendingGithubUpdate = null;
+        hidePanel('dialog');
+        const tab = newTab('normal', state.activeSection.normal);
+        navigateTab(tab, update.notesUrl);
+      };
+      actions.appendChild(notes);
+    }
+    const download = el('button', 'primary', tr('ダウンロードする'));
+    download.onclick = async () => {
+      download.disabled = true;
+      later.disabled = true;
+      download.textContent = tr('ダウンロード中…');
+      const res = await api.githubUpdateDownload().catch(() => null);
+      pendingGithubUpdate = null;
+      if (!res || !res.ok) {
+        showToast(tr('失敗：') + ((res && res.error) || tr('不明なエラー')));
+        hidePanel('dialog');
+        return;
+      }
+      await refreshUpdateStatus();
+      openDialog(tr('アップデートが来ました！'), (doneBody) => {
+        doneBody.appendChild(el('div', 'setting-note', res.guide));
+        const doneActions = el('div', 'dialog-actions');
+        const close = el('button', '', tr('あとで'));
+        close.onclick = () => hidePanel('dialog');
+        doneActions.appendChild(close);
+        const apply = el('button', 'primary', tr('更新して再起動'));
+        apply.onclick = async () => {
+          apply.disabled = true;
+          const r = await api.updateApply().catch(() => null);
+          showToast(
+            r && r.ok
+              ? tr('更新を適用して再起動します')
+              : tr('失敗：') +
+                  ((r && (r.error || r.guide)) || tr('不明')) +
+                  (r && r.guide && r.error ? ' ' + r.guide : '')
+          );
+          if (!r || !r.ok) hidePanel('dialog');
+        };
+        doneActions.appendChild(apply);
+        doneBody.appendChild(doneActions);
+      });
+    };
+    actions.appendChild(download);
+    body.appendChild(actions);
+  });
+}
+
+async function maybeCheckGithubUpdate(manual) {
+  if (githubUpdateRunning) {
+    if (manual) showToast(tr('アップデートを確認しています…'));
+    return null;
+  }
+  const status = updateStatusCache || (await refreshUpdateStatus());
+  if (!status) return null;
+  if (!manual) {
+    if (status.githubCheckEnabled === false) return null;
+    if (githubUpdateChecked) return null;
+    /* Secret/temp: no automatic network check; it runs when
+       back in normal mode or on the next launch. */
+    if (state.mode !== 'normal' || onboardingOpen) return null;
+    githubUpdateChecked = true;
+  }
+  githubUpdateRunning = true;
+  if (manual) showToast(tr('アップデートを確認しています…'));
+  try {
+    const res = await api.githubUpdateCheck().catch(() => null);
+    if (!res || !res.ok) {
+      if (manual) {
+        showToast(
+          tr('アップデートを確認できませんでした') +
+            (res && res.error ? '\n' + res.error : '')
+        );
+      } else if (!githubUpdateRetryDone) {
+        /* One quiet retry a minute later (the main process
+           already fell back from the API to the atom feed). */
+        githubUpdateRetryDone = true;
+        githubUpdateChecked = false;
+        setTimeout(() => maybeCheckGithubUpdate(false), 60000);
+      }
+      return res;
+    }
+    if (!res.update) {
+      if (manual) {
+        showToast(
+          tr('最新版です（') +
+            (status.versionLabel || status.version || '') +
+            '）'
+        );
+      }
+      return res;
+    }
+    if (!manual && githubUpdateSnoozed(res.update.label)) return res;
+    pendingGithubUpdate = res.update;
+    if (!manual && (state.mode !== 'normal' || onboardingOpen)) {
+      return res;
+    }
+    showGithubUpdateDialog(res.update);
+    return res;
+  } finally {
+    githubUpdateRunning = false;
+  }
+}
+
 function updateSettingsFields(body, rerender) {
   const status = updateStatusCache || {};
+  /* GitHub release check (Android-style): automatic at
+     startup, manual button here, can be turned off. */
+  body.appendChild(
+    settingRow(
+      tr('起動時にアップデートを確認'),
+      editCheck(status.githubCheckEnabled !== false, async (checked) => {
+        await api
+          .updateConfigure({ githubCheckEnabled: checked })
+          .catch(() => null);
+        await refreshUpdateStatus();
+      })
+    )
+  );
+  const githubActions = el('div', 'dialog-actions');
+  const githubCheckBtn = el('button', '', tr('アップデートを確認'));
+  githubCheckBtn.onclick = async () => {
+    githubCheckBtn.disabled = true;
+    await maybeCheckGithubUpdate(true);
+    githubCheckBtn.disabled = false;
+  };
+  githubActions.appendChild(githubCheckBtn);
+  body.appendChild(githubActions);
+  body.appendChild(
+    el(
+      'div',
+      'setting-note',
+      tr('GitHubのリリースを確認し、新しい版があれば案内します。') +
+        tr('現在の版：') +
+        (status.versionLabel || status.version || '')
+    )
+  );
   const url = document.createElement('input');
   url.type = 'text';
   url.value = status.serverUrl || '';
@@ -8290,6 +8980,7 @@ function closeOnboarding() {
   onboardingOpen = false;
   syncVisibility();
   maybeShowSplash();
+  setTimeout(() => maybeCheckGithubUpdate(false), 3000);
 }
 
 function obGo(delta) {
@@ -9469,7 +10160,7 @@ function dismissSplash() {
   setTimeout(() => {
     splash.hidden = true;
     splash.classList.remove('play', 'splash-out');
-  }, 260);
+  }, 560);
   syncVisibility();
 }
 
@@ -10064,6 +10755,10 @@ async function init() {
   });
   refreshUpdateStatus().then(() => {
     checkUpdate(false);
+    /* GitHub release announcement, a few seconds in so the
+       first paint / splash is not interrupted (Android waits
+       3s too). Skips itself in secret/temp or onboarding. */
+    setTimeout(() => maybeCheckGithubUpdate(false), 3000);
   });
   await checkExpiry();
   const tab = activeTab();

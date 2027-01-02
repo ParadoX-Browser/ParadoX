@@ -77,6 +77,15 @@ contextBridge.exposeInMainWorld('paradox', {
   aiChat: (req) => ipcRenderer.invoke('paradox:ai-chat', req),
   extList: () => ipcRenderer.invoke('paradox:ext-list'),
   syncStatus: () => ipcRenderer.invoke('paradox:sync-status'),
+  studyView: (app, force) =>
+    ipcRenderer.invoke('paradox:study-view', app, !!force),
+  studyLogin: (app, user, pass) =>
+    ipcRenderer.invoke('paradox:study-login', app, user, pass),
+  studyAnswer: (app, id, ok) =>
+    ipcRenderer.invoke('paradox:study-answer', app, id, !!ok),
+  studyFlush: (app) => ipcRenderer.invoke('paradox:study-flush', app),
+  studyDisconnect: (app) =>
+    ipcRenderer.invoke('paradox:study-disconnect', app),
   syncConfigure: (req) => ipcRenderer.invoke('paradox:sync-configure', req),
   syncNow: (localData) => ipcRenderer.invoke('paradox:sync-now', localData),
   syncRegisterChallenge: (registryUrl) =>
@@ -86,6 +95,9 @@ contextBridge.exposeInMainWorld('paradox', {
   updateConfigure: (req) => ipcRenderer.invoke('paradox:update-configure', req),
   updateCheck: () => ipcRenderer.invoke('paradox:update-check'),
   updateDownload: () => ipcRenderer.invoke('paradox:update-download'),
+  githubUpdateCheck: () => ipcRenderer.invoke('paradox:github-update-check'),
+  githubUpdateDownload: () =>
+    ipcRenderer.invoke('paradox:github-update-download'),
   updateApply: () => ipcRenderer.invoke('paradox:update-apply'),
   updateRollback: () => ipcRenderer.invoke('paradox:update-rollback'),
   feedbackSend: (req) => ipcRenderer.invoke('paradox:feedback-send', req),

@@ -33,7 +33,17 @@
    0600 session file. Manual lock deletes the session at once.
    Tradeoff: within those 24 hours, anyone who can run processes
    as this OS user could unwrap the session key; the PIN still
-   protects the vault beyond that window and on other machines. */
+   protects the vault beyond that window and on other machines.
+
+   Sync: the vault ciphertext (without helloWrap) travels inside
+   the passphrase-encrypted sync payload as "passwordVault" —
+   double encryption, exactly as the Android client already
+   does (VaultStore.vaultForSync / adoptSyncedVault). The sync
+   passphrase and the vault PIN are separate secrets; neither
+   is stored or sent. A small meta file beside the vault keeps
+   vaultUpdatedAt and entry-deletion tombstones so conflicts
+   resolve the Android way: newer vault wins whole, unlocked
+   same-key vaults merge entry-wise, deletions propagate. */
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
@@ -173,6 +183,60 @@ function openWithVaultKey(vaultKey, vault) {
   }
 }
 
+/* Entry-deletion tombstones ({id, deletedAt}), merged by id
+   with the newest deletion winning (Android mergeTombstones). */
+function mergeTombstones(a, b) {
+  const byId = new Map();
+  for (const list of [a, b]) {
+    for (const t of Array.isArray(list) ? list : []) {
+      if (!t || typeof t.id !== 'string' || !t.id) continue;
+      const at = Number(t.deletedAt) || 0;
+      if (!byId.has(t.id) || at > byId.get(t.id)) byId.set(t.id, at);
+    }
+  }
+  return [...byId.entries()]
+    .map(([id, deletedAt]) => ({ id, deletedAt }))
+    .sort((x, y) => x.deletedAt - y.deletedAt);
+}
+
+/* Entry-wise merge for two copies of the same vault
+   (Android VaultStore.mergeEntries): id union, newer
+   updatedAt wins, a tombstone at/after the entry's
+   updatedAt deletes it. */
+function mergeVaultEntries(local, remote, tombstones) {
+  const deleted = new Map(
+    mergeTombstones(tombstones, []).map((t) => [t.id, t.deletedAt])
+  );
+  const byId = new Map();
+  for (const e of remote || []) if (e && e.id) byId.set(e.id, e);
+  for (const e of local || []) {
+    if (!e || !e.id) continue;
+    const other = byId.get(e.id);
+    if (!other || (e.updatedAt || 0) >= (other.updatedAt || 0)) {
+      byId.set(e.id, e);
+    }
+  }
+  return [...byId.values()].filter((e) => {
+    const at = deleted.get(e.id);
+    return at == null || at < (e.updatedAt || 0);
+  });
+}
+
+function sameVaultEntries(a, b) {
+  if (!a || !b || a.length !== b.length) return false;
+  const byId = new Map(b.map((e) => [e.id, e]));
+  return a.every((e) => {
+    const other = byId.get(e.id);
+    return (
+      other &&
+      other.updatedAt === e.updatedAt &&
+      other.password === e.password &&
+      other.username === e.username &&
+      other.origin === e.origin
+    );
+  });
+}
+
 function originOf(url) {
   try {
     const u = new URL(url);
@@ -194,6 +258,7 @@ class PasswordStore {
     this.sessionFile = o.sessionFile || null;
     this.wrapSessionKey = o.wrapSessionKey || null;
     this.unwrapSessionKey = o.unwrapSessionKey || null;
+    this.metaFile = o.metaFile || null;
     this.unlockExpiresAt = 0;
     this.key = null; // vault key, memory only while unlocked
     this.entries = null; // decrypted entries, memory only
@@ -296,6 +361,117 @@ class PasswordStore {
     const tmp = this.file + '.tmp';
     fs.writeFileSync(tmp, JSON.stringify(vault), { mode: 0o600 });
     fs.renameSync(tmp, this.file);
+    this.writeMeta({ updatedAt: Date.now() });
+  }
+
+  /* Sync bookkeeping (no secrets): when this vault last
+     changed, and which entry ids were deleted here. */
+  readMeta() {
+    if (this.metaFile) {
+      try {
+        const data = JSON.parse(fs.readFileSync(this.metaFile, 'utf8'));
+        if (data && typeof data === 'object') {
+          return {
+            updatedAt: Number(data.updatedAt) || 0,
+            tombstones: Array.isArray(data.tombstones) ? data.tombstones : []
+          };
+        }
+      } catch (_e) {
+        /* fall through to the vault file's mtime */
+      }
+    }
+    let updatedAt = 0;
+    try {
+      updatedAt = Math.floor(fs.statSync(this.file).mtimeMs);
+    } catch (_e) {
+      /* no vault yet */
+    }
+    return { updatedAt, tombstones: [] };
+  }
+
+  writeMeta(patch) {
+    if (!this.metaFile) return;
+    try {
+      const meta = { ...this.readMeta(), ...patch };
+      fs.mkdirSync(path.dirname(this.metaFile), { recursive: true });
+      fs.writeFileSync(this.metaFile, JSON.stringify(meta), {
+        mode: 0o600
+      });
+    } catch (_e) {
+      /* bookkeeping is best-effort */
+    }
+  }
+
+  vaultUpdatedAt() {
+    return this.readMeta().updatedAt;
+  }
+
+  vaultTombstones() {
+    return this.readMeta().tombstones;
+  }
+
+  setVaultTombstones(tombstones) {
+    this.writeMeta({ tombstones: mergeTombstones(tombstones, []) });
+  }
+
+  /* The vault as it may sync: ciphertext copy, helloWrap
+     removed (it is bound to this PC's DPAPI). Null when no
+     vault exists here. */
+  vaultForSync() {
+    const vault = this.readVault();
+    if (!vault) return null;
+    const copy = JSON.parse(JSON.stringify(vault));
+    delete copy.helloWrap;
+    return copy;
+  }
+
+  /* Adopt a vault that arrived via sync (Android's
+     adoptSyncedVault): unlocked with the same vault key ->
+     entry-wise merge (newer updatedAt per id, tombstones
+     delete); locked or a different key -> the newer side is
+     adopted whole, keeping this PC's helloWrap. Returns true
+     when local entries changed and a re-sync is worthwhile. */
+  adoptSyncedVault(incoming, incomingUpdatedAt, tombstones) {
+    if (!incoming || typeof incoming !== 'object' || !incoming.blob) {
+      return false;
+    }
+    const clean = JSON.parse(JSON.stringify(incoming));
+    delete clean.helloWrap;
+    const local = this.readVault();
+    if (!local) {
+      this.writeVault(clean);
+      this.writeMeta({ updatedAt: Math.max(incomingUpdatedAt || 0, 1) });
+      return false;
+    }
+    if (JSON.stringify(this.vaultForSync()) === JSON.stringify(clean)) {
+      return false;
+    }
+    if (this.unlocked()) {
+      try {
+        const remote = decryptEntries(this.key, clean.blob);
+        const merged = mergeVaultEntries(this.entries, remote, tombstones);
+        const changed = !sameVaultEntries(merged, this.entries);
+        this.entries = merged;
+        this.persist();
+        return changed;
+      } catch (_e) {
+        /* different vault key: whole-vault adoption below */
+      }
+    }
+    if ((incomingUpdatedAt || 0) >= this.vaultUpdatedAt()) {
+      const wasUnlocked = this.unlocked();
+      if (local.helloWrap) clean.helloWrap = local.helloWrap;
+      this.writeVault(clean);
+      this.writeMeta({ updatedAt: Math.max(incomingUpdatedAt || 0, 1) });
+      if (wasUnlocked) {
+        try {
+          this.entries = decryptEntries(this.key, clean.blob);
+        } catch (_e) {
+          this.lock();
+        }
+      }
+    }
+    return false;
   }
 
   persist() {
@@ -527,8 +703,19 @@ class PasswordStore {
   remove(id) {
     this.touch();
     if (!this.unlocked()) return { ok: false, error: 'locked' };
+    const existed = this.entries.some((e) => e.id === id);
     this.entries = this.entries.filter((e) => e.id !== id);
     this.persist();
+    if (existed) {
+      /* Tombstone so the deletion propagates through sync
+         instead of the entry resurrecting from another
+         device (Android does the same). */
+      this.writeMeta({
+        tombstones: mergeTombstones(this.vaultTombstones(), [
+          { id, deletedAt: Date.now() }
+        ])
+      });
+    }
     this.armAutoLock();
     return { ok: true };
   }
@@ -565,5 +752,7 @@ module.exports = {
   createVaultV2,
   vaultInfo,
   originOf,
+  mergeTombstones,
+  mergeVaultEntries,
   PasswordStore
 };

@@ -246,3 +246,82 @@ test('24h unlock session survives restart, manual lock clears it', () => {
   assert.strictEqual(d.unlocked(), false);
   assert.ok(!fs.existsSync(sessionFile));
 });
+
+/* ---------- vault sync (Android-compatible) ---------- */
+
+function syncStore(dir, name) {
+  return new PasswordStore(path.join(dir, name + '.json'), {
+    metaFile: path.join(dir, name + '.meta.json')
+  });
+}
+
+test('vault sync: ciphertext out (no helloWrap/plaintext), adopt on other store', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'paradox-pw-sync-'));
+  const pc = syncStore(dir, 'pc');
+  assert.strictEqual(pc.setup('1234').ok, true);
+  pc.save('https://example.com', 'user', 's3cret-value');
+  // Simulate a Hello wrap present on this PC.
+  const vault = JSON.parse(fs.readFileSync(path.join(dir, 'pc.json'), 'utf8'));
+  vault.helloWrap = { data: 'dpapi-bound' };
+  fs.writeFileSync(path.join(dir, 'pc.json'), JSON.stringify(vault));
+
+  const out = pc.vaultForSync();
+  assert.ok(out);
+  assert.ok(!('helloWrap' in out));
+  assert.ok(!JSON.stringify(out).includes('s3cret-value'));
+  assert.ok(pc.vaultUpdatedAt() > 0);
+
+  // Another device (Android-shaped store) adopts and unlocks
+  // with the same PIN; entries decrypt identically.
+  const phone = syncStore(dir, 'phone');
+  phone.adoptSyncedVault(out, pc.vaultUpdatedAt(), []);
+  assert.strictEqual(phone.unlock('1234').ok, true);
+  assert.strictEqual(phone.list().length, 1);
+  assert.strictEqual(
+    phone.credential(null, 'https://example.com').password,
+    's3cret-value'
+  );
+});
+
+test('vault sync: unlocked same-key merge + deletion tombstone propagates', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'paradox-pw-sync-'));
+  const a = syncStore(dir, 'a');
+  a.setup('1234');
+  a.save('https://a.example', 'u1', 'pw-one');
+  a.save('https://b.example', 'u2', 'pw-two');
+  const b = syncStore(dir, 'b');
+  b.adoptSyncedVault(a.vaultForSync(), a.vaultUpdatedAt(), []);
+  assert.strictEqual(b.unlock('1234').ok, true);
+  assert.strictEqual(b.list().length, 2);
+
+  // Delete on A, add on B; merge both ways while unlocked.
+  const doomed = a.list().find((e) => e.origin === 'https://a.example');
+  a.remove(doomed.id);
+  assert.strictEqual(a.vaultTombstones().length, 1);
+  b.save('https://c.example', 'u3', 'pw-three');
+  const changed = b.adoptSyncedVault(
+    a.vaultForSync(),
+    a.vaultUpdatedAt(),
+    a.vaultTombstones()
+  );
+  assert.strictEqual(changed, true);
+  const origins = b
+    .list()
+    .map((e) => e.origin)
+    .sort();
+  assert.deepStrictEqual(origins, ['https://b.example', 'https://c.example']);
+});
+
+test('vault sync: locked older incoming does not clobber newer local', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'paradox-pw-sync-'));
+  const a = syncStore(dir, 'a');
+  a.setup('1234');
+  a.save('https://a.example', 'u1', 'pw-one');
+  const snapshot = a.vaultForSync();
+  const snapshotAt = a.vaultUpdatedAt();
+  a.save('https://b.example', 'u2', 'pw-two');
+  a.lock();
+  a.adoptSyncedVault(snapshot, snapshotAt - 1000, []);
+  assert.strictEqual(a.unlock('1234').ok, true);
+  assert.strictEqual(a.list().length, 2);
+});

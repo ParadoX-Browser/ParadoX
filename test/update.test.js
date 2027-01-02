@@ -256,3 +256,155 @@ test('update feed fixture: download, verify, swap, restart, rollback', async () 
     server.close();
   }
 });
+
+/* ---------- GitHub release update (Android route) ---------- */
+
+function ghRelease(tag, assets) {
+  return {
+    tag_name: tag,
+    draft: false,
+    html_url: 'https://github.com/ParadoX-Browser/ParadoX/releases/tag/' + tag,
+    assets
+  };
+}
+function ghAsset(name, sha) {
+  return {
+    name,
+    browser_download_url:
+      'https://github.com/ParadoX-Browser/ParadoX/releases/download/x/' + name,
+    size: 123,
+    digest: sha ? 'sha256:' + sha : ''
+  };
+}
+
+test('github update: combined w/l tag picks the platform asset', () => {
+  const releases = [
+    ghRelease('a1.1.1-beta', [
+      ghAsset('ParadoX-A1.1.1-beta.apk', 'a'.repeat(64))
+    ]),
+    ghRelease('w1.1.0-l1.1.0', [
+      ghAsset('ParadoX-W1.1.0-win-x64-unpacked.zip', 'b'.repeat(64)),
+      ghAsset('ParadoX-L1.1.0-x86_64.flatpak', 'c'.repeat(64)),
+      ghAsset('paradox-1.1.0-source.zip', 'd'.repeat(64))
+    ]),
+    ghRelease('w1.0.2-l1.0.2', [
+      ghAsset('ParadoX-W1.0.2-win-x64-unpacked.zip', 'e'.repeat(64))
+    ])
+  ];
+  const win = Update.findGithubUpdate(releases, '1.0.2', 'win');
+  assert.strictEqual(win.label, 'W1.1.0');
+  assert.strictEqual(win.name, 'ParadoX-W1.1.0-win-x64-unpacked.zip');
+  assert.strictEqual(win.sha256, 'b'.repeat(64));
+  const flat = Update.findGithubUpdate(releases, '1.0.2', 'flatpak');
+  assert.strictEqual(flat.label, 'L1.1.0');
+  assert.strictEqual(flat.sha256, 'c'.repeat(64));
+  // Already current: nothing announced.
+  assert.strictEqual(Update.findGithubUpdate(releases, '1.1.0', 'win'), null);
+  // Android-only release never matches desktop.
+  assert.strictEqual(
+    Update.findGithubUpdate([releases[0]], '1.0.2', 'win'),
+    null
+  );
+});
+
+test('github update: atom fallback after API rate limit', async () => {
+  const sha = 'f'.repeat(64);
+  const atom =
+    '<feed><entry><link href="https://github.com/ParadoX-Browser/ParadoX/releases/tag/w1.1.0-l1.1.0"/></entry></feed>';
+  const assetsHtml =
+    '<a href="/ParadoX-Browser/ParadoX/releases/download/w1.1.0-l1.1.0/ParadoX-L1.1.0-x86_64.flatpak">x</a>' +
+    '<span>sha256:' +
+    sha +
+    '</span>' +
+    '<a href="/ParadoX-Browser/ParadoX/releases/download/w1.1.0-l1.1.0/ParadoX-W1.1.0-win-x64-unpacked.zip">y</a>' +
+    '<span>sha256:' +
+    'a'.repeat(64) +
+    '</span>';
+  const fetchImpl = async (url) => {
+    if (url.includes('api.github.com')) {
+      return {
+        ok: false,
+        status: 403,
+        arrayBuffer: async () => new ArrayBuffer(0)
+      };
+    }
+    const body = url.endsWith('.atom') ? atom : assetsHtml;
+    return {
+      ok: true,
+      status: 200,
+      arrayBuffer: async () => Buffer.from(body, 'utf8')
+    };
+  };
+  const found = await Update.fetchGithubUpdate('1.0.2', 'win', fetchImpl);
+  assert.strictEqual(found.label, 'W1.1.0');
+  // Digest paired with its own asset, not the first on the page.
+  assert.strictEqual(found.sha256, 'a'.repeat(64));
+  const flat = await Update.fetchGithubUpdate('1.0.2', 'flatpak', fetchImpl);
+  assert.strictEqual(flat.sha256, sha);
+});
+
+test('github update: download kept only on SHA-256 match', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'paradox-gh-'));
+  const payload = Buffer.from('fake-zip-bytes');
+  const sha = crypto.createHash('sha256').update(payload).digest('hex');
+  const fetchImpl = async () => ({
+    ok: true,
+    status: 200,
+    arrayBuffer: async () => payload
+  });
+  const ok = await Update.downloadGithubUpdate(
+    {
+      name: 'ParadoX-W1.1.0-win-x64-unpacked.zip',
+      url: 'https://github.com/x/y.zip',
+      size: payload.length,
+      sha256: sha
+    },
+    dir,
+    fetchImpl
+  );
+  assert.strictEqual(fs.readFileSync(ok.path).equals(payload), true);
+  await assert.rejects(
+    Update.downloadGithubUpdate(
+      {
+        name: 'ParadoX-W1.1.0-win-x64-unpacked.zip',
+        url: 'https://github.com/x/y.zip',
+        size: payload.length,
+        sha256: '0'.repeat(64)
+      },
+      dir,
+      fetchImpl
+    )
+  );
+  // No published digest: refused outright.
+  await assert.rejects(
+    Update.downloadGithubUpdate(
+      {
+        name: 'x.zip',
+        url: 'https://github.com/x/y.zip',
+        size: -1,
+        sha256: ''
+      },
+      dir,
+      fetchImpl
+    )
+  );
+});
+
+test('github update: snooze lasts until tomorrow', () => {
+  const noon = new Date(2027, 0, 1, 12, 0, 0).getTime();
+  const evening = new Date(2027, 0, 1, 23, 0, 0).getTime();
+  const tomorrow = new Date(2027, 0, 2, 0, 30, 0).getTime();
+  assert.strictEqual(
+    Update.isUpdateSnoozed('W1.1.0', noon, 'W1.1.0', evening),
+    true
+  );
+  assert.strictEqual(
+    Update.isUpdateSnoozed('W1.1.0', noon, 'W1.1.0', tomorrow),
+    false
+  );
+  // A newer version is announced regardless.
+  assert.strictEqual(
+    Update.isUpdateSnoozed('W1.1.0', noon, 'W1.2.0', evening),
+    false
+  );
+});
