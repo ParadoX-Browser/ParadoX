@@ -202,9 +202,8 @@ struct SlideInPanel<Content: View>: View {
     }
 }
 
-/// 3 列タイルの並びです。Android 版 `menuRow` と同じく、
-/// 項目の高さを 72pt に統一し、間隔は 8pt（余白 4pt ずつ）です。
-/// 3 列に満たない最後の行も列幅は揃います。
+/// 2 列タイルの並びです。項目の高さを 80pt に統一し、
+/// 間隔は 10pt です。2 列に満たない最後の行も列幅は揃います。
 struct SlideInPanelTileGrid<Content: View>: View {
     let content: () -> Content
 
@@ -214,18 +213,18 @@ struct SlideInPanelTileGrid<Content: View>: View {
 
     var body: some View {
         LazyVGrid(
-            columns: Array(repeating: GridItem(.flexible(), spacing: 8),
-                           count: 3),
-            spacing: 8) {
+            columns: Array(repeating: GridItem(.flexible(), spacing: 10),
+                           count: 2),
+            spacing: 10) {
             content()
         }
         .padding(4)
     }
 }
 
-/// 3 列タイルメニューの 1 項目です。アイコン（30pt）と小ラベルを
-/// 縦に並べ、高さは 72pt、角丸は 12pt です（Android 版 `menuItem`
-/// と同じ寸法です）。ラベルが 7 文字以上なら文字を小さくします。
+/// 2 列タイルメニューの 1 項目です。アイコン（34pt）とラベルを
+/// 縦に並べ、高さは 80pt、角丸は 12pt です。
+/// ラベルが 7 文字以上なら文字を少し小さくします。
 struct SlideInPanelTile: View {
     /// アイコンの種類です。SF Symbol か、文字マーク（「Aあ」など）です。
     enum Icon {
@@ -266,18 +265,18 @@ struct SlideInPanelTile: View {
         Button(action: action) {
             VStack(spacing: 0) {
                 iconView(palette: palette)
-                    .frame(height: 30)
+                    .frame(height: 34)
                 Text(title)
-                    .font(.system(size: title.count > 6 ? 9 : 11))
+                    .font(.system(size: title.count > 6 ? 12 : 13))
                     .foregroundStyle(palette.muted)
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
             .padding(.horizontal, 2)
             .padding(.top, 12)
-            .padding(.bottom, 10)
+            .padding(.bottom, 8)
             .frame(maxWidth: .infinity)
-            .frame(height: 72)
+            .frame(height: 80)
             .background(
                 RoundedRectangle(cornerRadius: 12)
                     .fill(palette.tileBackground))
@@ -294,14 +293,14 @@ struct SlideInPanelTile: View {
         switch icon {
         case .systemImage(let name):
             Image(systemName: name)
-                .font(.system(size: 24))
+                .font(.system(size: 27))
                 .foregroundStyle(palette.text)
-                .frame(width: 30, height: 30)
+                .frame(width: 34, height: 34)
         case .mark(let mark):
             Text(mark)
-                .font(.system(size: 24))
+                .font(.system(size: 27))
                 .foregroundStyle(palette.text)
-                .frame(height: 30)
+                .frame(height: 34)
         }
     }
 }

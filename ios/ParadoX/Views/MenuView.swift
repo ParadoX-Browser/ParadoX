@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 /// ≡ メニューです。Android 版と同じく右からスライドインする
-/// 3列タイルで、項目の並びも Android 版に合わせます。
+/// 2列タイルで、項目の並びは Android 版に合わせます。
 /// iOS 標準シートは使いません（表示側の SlideInPanel が担います）。
 struct MenuView: View {
     @Environment(\.panelPalette) private var palette

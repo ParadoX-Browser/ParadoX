@@ -604,7 +604,7 @@ struct BrowserView: View {
     @ViewBuilder
     private var panelOverlay: some View {
         SlideInPanel(isPresented: $showingMenu, theme: store.colorTheme,
-                     widthFraction: 0.5, scrollable: false) {
+                     widthFraction: 0.62, scrollable: true) {
             MenuView(onSelect: { destination in
                 showingMenu = false
                 handleMenu(destination)
