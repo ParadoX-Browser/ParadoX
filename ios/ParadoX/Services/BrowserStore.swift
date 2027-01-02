@@ -858,38 +858,72 @@ final class BrowserStore: ObservableObject {
         return item
     }
 
-    /// 書庫保存時のタグ取得です（paradox.library_tags 契約）。
-    /// 対象タブのページ文脈で拡張の js を実行し、返ったタグを
-    /// 整形してメモ末尾へ「#tag1 #tag2」行として追記します。
-    /// 保存自体は先に済ませ、タグは非同期で後から足します
-    /// （ページが応答しなくても保存が失われないように）。
-    private func collectLibraryTags(itemID: UUID, tab: BrowserTab) {
-        guard let urlString = tab.currentURLString,
+    /// URL に対応するタブです（今のタブを優先します）。
+    /// 書庫タグはページ文脈でしか取れないため、開いている
+    /// タブが無い URL では何も起きません。
+    private func tab(forURLString urlString: String) -> BrowserTab? {
+        if let activeTab, activeTab.currentURLString == urlString {
+            return activeTab
+        }
+        return tabs.first { $0.currentURLString == urlString }
+    }
+
+    /// 書庫タグの取得です（paradox.library_tags 契約）。
+    /// 対象タブのページ文脈で拡張の js を実行し、整形済みの
+    /// タグを返します。対象拡張が無い・無効・タブが開いて
+    /// いない場合は空です（何も起きません）。
+    func fetchLibraryTags(urlString: String) async -> [String] {
+        guard let tab = tab(forURLString: urlString),
               let url = URL(string: urlString),
-              let webView = webViews[tab.id] else { return }
+              let webView = webViews[tab.id] else { return [] }
         let scripts = extensionStore.libraryTagScripts(for: url)
-        guard !scripts.isEmpty else { return }
+        guard !scripts.isEmpty else { return [] }
+        var groups: [[String]] = []
+        for script in scripts {
+            // 契約形式 (function(){ <内容> })() の返り値を
+            // 受けます。Promise が返った場合は待ってから
+            // 整形します（同期返却でも同じ結果です）。
+            let value = try? await webView.callAsyncJavaScript(
+                "return " + script.javaScript + ";",
+                arguments: [:], in: nil, in: .page)
+            groups.append(ExtensionStore.normalizeLibraryTags(
+                value.flatMap { $0 }))
+        }
+        return ExtensionStore.mergeLibraryTags(groups)
+    }
+
+    /// メモに既に載っているタグを除いた分だけを
+    /// 「#tag1 #tag2」行として末尾へ足します。
+    /// 足すものが無ければ元のメモをそのまま返します。
+    static func memoAppendingLibraryTags(
+        _ memo: String, tags: [String]) -> String {
+        let existing = Set(memo.split(whereSeparator: {
+            $0.isWhitespace
+        }).compactMap { token -> String? in
+            token.hasPrefix("#") ? String(token.dropFirst()) : nil
+        })
+        let fresh = tags.filter { !existing.contains($0) }
+        guard !fresh.isEmpty else { return memo }
+        let line = fresh.map { "#\($0)" }.joined(separator: " ")
+        return memo.isEmpty ? line : memo + "\n" + line
+    }
+
+    /// 書庫保存時のタグ追記です。保存自体は先に済ませ、
+    /// タグは非同期で後から足します（ページが応答しなくても
+    /// 保存が失われないように）。既にメモへ載っているタグは
+    /// 重複させません。
+    private func collectLibraryTags(itemID: UUID, tab: BrowserTab) {
+        guard let urlString = tab.currentURLString else { return }
         Task { @MainActor [weak self] in
-            var groups: [[String]] = []
-            for script in scripts {
-                // 契約形式 (function(){ <内容> })() の返り値を
-                // 受けます。Promise が返った場合は待ってから
-                // 整形します（同期返却でも同じ結果です）。
-                let value = try? await webView.callAsyncJavaScript(
-                    "return " + script.javaScript + ";",
-                    arguments: [:], in: nil, in: .page)
-                groups.append(ExtensionStore.normalizeLibraryTags(
-                    value.flatMap { $0 }))
-            }
             guard let self else { return }
-            let tags = ExtensionStore.mergeLibraryTags(groups)
+            let tags = await self.fetchLibraryTags(urlString: urlString)
             guard !tags.isEmpty,
                   let index = self.archive.firstIndex(
                       where: { $0.id == itemID }) else { return }
-            let line = tags.map { "#\($0)" }.joined(separator: " ")
-            let memo = self.archive[index].memo
-            self.archive[index].memo = memo.isEmpty
-                ? line : memo + "\n" + line
+            let merged = Self.memoAppendingLibraryTags(
+                self.archive[index].memo, tags: tags)
+            guard merged != self.archive[index].memo else { return }
+            self.archive[index].memo = merged
             self.archive[index].updatedAt = Date()
             self.save()
             self.emitExtensionEvent(
@@ -906,6 +940,10 @@ final class BrowserStore: ObservableObject {
             type: "library.saved", mode: activeMode,
             tabID: activeTabID,
             payload: libraryItemJSON(item, mode: activeMode))
+        // 保存シート経由の新規保存でもタグフックを走らせます。
+        if let tab = tab(forURLString: urlString) {
+            collectLibraryTags(itemID: item.id, tab: tab)
+        }
     }
     func updateArchive(_ item: ArchivedPage, urlString: String, memo: String) {
         guard let i = archive.firstIndex(where: { $0.id == item.id }) else { return }
@@ -917,6 +955,11 @@ final class BrowserStore: ObservableObject {
             type: "library.updated", mode: activeMode,
             tabID: activeTabID,
             payload: libraryItemJSON(archive[i], mode: activeMode))
+        // 編集シートの保存でもタグフックを走らせます。
+        // 事前入力済みのタグは重複除去で二重になりません。
+        if let tab = tab(forURLString: urlString) {
+            collectLibraryTags(itemID: item.id, tab: tab)
+        }
     }
     func updateArchiveMemo(_ item: ArchivedPage, memo: String) {
         guard let i = archive.firstIndex(where: { $0.id == item.id }) else { return }

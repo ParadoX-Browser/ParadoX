@@ -677,6 +677,9 @@ struct ArchiveEditView: View {
     let item: ArchivedPage
     @State private var urlString = ""
     @State private var memo = ""
+    /// シートを開いた時点（タグ事前入力後）のメモです。
+    /// ユーザーが入力を始めたらタグで上書きしません。
+    @State private var initialMemo: String?
 
     var body: some View {
         NavigationStack {
@@ -714,8 +717,23 @@ struct ArchiveEditView: View {
                 }
             }
             .onAppear {
-                urlString = item.urlString
-                memo = item.memo
+                // 保存直後のスナップショットではなく最新の項目を
+                // 読みます（タグ追記済みのメモを消さないため）。
+                let latest = store.archive.first { $0.id == item.id }
+                urlString = latest?.urlString ?? item.urlString
+                memo = latest?.memo ?? item.memo
+                initialMemo = memo
+            }
+            .task {
+                // PC版と同じく、シートを開いた時点でタグを取得して
+                // メモ欄へ事前入力します。取得中にユーザーが入力を
+                // 始めたら上書きしません（保存時のフックで足ります）。
+                let tags = await store.fetchLibraryTags(
+                    urlString: item.urlString)
+                guard !tags.isEmpty, memo == initialMemo else { return }
+                memo = BrowserStore.memoAppendingLibraryTags(
+                    memo, tags: tags)
+                initialMemo = memo
             }
         }
         .presentationDetents([.medium])
