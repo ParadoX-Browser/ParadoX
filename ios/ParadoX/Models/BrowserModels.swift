@@ -183,3 +183,31 @@ struct BrowserTab: Codable, Identifiable, Hashable {
         }
     }
 }
+
+/// 書庫の項目です。メタ情報とメモだけを持ちます。
+struct ArchivedPage: Codable, Identifiable, Hashable {
+    var id: UUID
+    var title: String
+    var urlString: String
+    var memo: String
+    var createdAt: Date
+    var updatedAt: Date
+    init(id: UUID = UUID(), title: String, urlString: String, memo: String = "",
+         createdAt: Date = Date(), updatedAt: Date = Date()) {
+        self.id = id; self.title = title; self.urlString = urlString
+        self.memo = memo; self.createdAt = createdAt; self.updatedAt = updatedAt
+    }
+    var host: String { URL(string: urlString)?.host ?? urlString }
+}
+
+/// ホームのウィジェット設定です。未知の種別も落とさず保持します。
+struct HomeWidget: Codable, Identifiable, Hashable {
+    var id: UUID
+    var type: String
+    var size: String
+    var config: [String: String]
+    init(id: UUID = UUID(), type: String, size: String = "1x1",
+         config: [String: String] = [:]) {
+        self.id = id; self.type = type; self.size = size; self.config = config
+    }
+}

@@ -18,6 +18,11 @@ final class BrowserStore: ObservableObject {
     @Published var sections: [BrowserSection] = []
     @Published var bookmarks: [Bookmark] = []
     @Published var history: [HistoryEntry] = []
+    @Published var archive: [ArchivedPage] = []
+    @Published var homeWidgets: [HomeWidget] = []
+    /// 取り消し待ちのタブ削除（十字・長押し削除用）。
+    @Published var pendingClosedTab: BrowserTab?
+    private var pendingCloseTask: Task<Void, Never>?
     @Published var activeTabID: UUID?
     @Published var activeMode: BrowserMode = .normal
     @Published var activeSectionByMode: [BrowserMode: UUID] = [:]
@@ -441,6 +446,152 @@ final class BrowserStore: ObservableObject {
         }
     }
 
+    // MARK: - 書庫・ウィジェット
+
+    @discardableResult
+    func archiveCurrent(memo: String = "") -> ArchivedPage? {
+        guard let tab = activeTab, let url = tab.currentURLString else { return nil }
+        let item = ArchivedPage(title: tab.title, urlString: url, memo: memo)
+        archive.insert(item, at: 0)
+        save()
+        return item
+    }
+    func addArchive(title: String, urlString: String, memo: String = "") {
+        archive.insert(ArchivedPage(title: title, urlString: urlString, memo: memo), at: 0)
+        save()
+    }
+    func updateArchiveMemo(_ item: ArchivedPage, memo: String) {
+        guard let i = archive.firstIndex(where: { $0.id == item.id }) else { return }
+        archive[i].memo = memo; archive[i].updatedAt = Date(); save()
+    }
+    func deleteArchive(_ item: ArchivedPage) {
+        archive.removeAll { $0.id == item.id }; save()
+    }
+    func addHomeWidget(type: String, size: String = "1x1") {
+        homeWidgets.append(HomeWidget(type: type, size: size)); save()
+    }
+    func deleteHomeWidget(_ widget: HomeWidget) {
+        homeWidgets.removeAll { $0.id == widget.id }; save()
+    }
+    func resizeHomeWidget(_ widget: HomeWidget, size: String) {
+        guard let i = homeWidgets.firstIndex(where: { $0.id == widget.id }) else { return }
+        homeWidgets[i].size = size; save()
+    }
+
+    // MARK: - 並び替え・移動（長押しドラッグ用）
+
+    func moveTab(_ tabID: UUID, toIndex index: Int) {
+        guard let from = tabs.firstIndex(where: { $0.id == tabID }) else { return }
+        let tab = tabs.remove(at: from)
+        tabs.insert(tab, at: min(max(index, 0), tabs.count)); save()
+    }
+    func moveTab(_ tabID: UUID, toSection sectionID: UUID) {
+        guard let section = section(id: sectionID),
+              let i = tabs.firstIndex(where: { $0.id == tabID }) else { return }
+        discardWebView(tabID: tabID)
+        tabs[i].sectionID = sectionID; tabs[i].mode = section.mode
+        if activeTabID == tabID { activeMode = section.mode; activeSectionByMode[section.mode] = sectionID }
+        save()
+    }
+    func moveTab(_ tabID: UUID, toMode mode: BrowserMode) {
+        let section = activeSection(for: mode)
+        moveTab(tabID, toSection: section.id)
+    }
+    func moveSection(_ sectionID: UUID, toIndex index: Int) {
+        guard let from = sections.firstIndex(where: { $0.id == sectionID }),
+              !sections[from].isMain else { return }
+        let section = sections.remove(at: from)
+        sections.insert(section, at: min(max(index, 0), sections.count)); save()
+    }
+    func renameSection(_ section: BrowserSection, name: String) {
+        guard let i = sections.firstIndex(where: { $0.id == section.id }) else { return }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { sections[i].name = trimmed; save() }
+    }
+    func setCookieGroup(_ section: BrowserSection, groupID: UUID) {
+        guard let i = sections.firstIndex(where: { $0.id == section.id }) else { return }
+        for tab in tabs where tab.sectionID == section.id { discardWebView(tabID: tab.id) }
+        sections[i].cookieGroupID = groupID; save()
+    }
+
+    /// 誤削除対策として、数秒だけ「元に戻す」できる削除です。
+    func closeTabWithUndo(_ tab: BrowserTab) {
+        pendingCloseTask?.cancel()
+        if let pending = pendingClosedTab { closeTab(pending) }
+        pendingClosedTab = tab
+        // 画面からは消すが、取り消し期限までは復元できるよう保持します。
+        let wasActive = tab.id == activeTabID
+        tabs.removeAll { $0.id == tab.id }
+        if wasActive {
+            if let next = tabs(in: tab.mode).last ?? tabs.last { selectTab(next) }
+            else { newTab(mode: tab.mode) }
+        }
+        save()
+        pendingCloseTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 6_000_000_000)
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                guard let self, self.pendingClosedTab?.id == tab.id else { return }
+                self.discardWebView(tabID: tab.id)
+                self.pendingClosedTab = nil
+            }
+        }
+    }
+    func undoCloseTab() {
+        pendingCloseTask?.cancel(); pendingCloseTask = nil
+        guard let tab = pendingClosedTab else { return }
+        pendingClosedTab = nil
+        tabs.append(tab); selectTab(tab); save()
+    }
+
+    // MARK: - チュートリアル用サンプル
+
+    private(set) var sampleTabIDs: Set<UUID> = []
+    private(set) var sampleHistoryIDs: Set<UUID> = []
+    private(set) var sampleArchiveIDs: Set<UUID> = []
+
+    /// サンプルのタブ・履歴・書庫を生成します。実データとはIDで区別し、
+    /// 終了時に片付けます。サンプルページは example.com 等の実在の
+    /// 例示用ページを使い、実際に開いて試せます。
+    func installTutorialSamples() {
+        removeTutorialSamples()
+        let section = mainSection(for: .normal)
+        func sampleTab(_ pages: [(String, String)]) -> BrowserTab {
+            var tree = WorldlineTree()
+            for (title, url) in pages { tree.recordNavigation(urlString: url, title: title) }
+            // 分岐の例: 戻って別ページへ進んだ形を作ります。
+            _ = tree.goBack()
+            tree.recordNavigation(urlString: "https://example.org/",
+                                  title: "サンプル分岐ページ")
+            let tab = BrowserTab(sectionID: section.id, mode: .normal, tree: tree)
+            tabs.append(tab); sampleTabIDs.insert(tab.id)
+            return tab
+        }
+        let first = sampleTab([("サンプルページ", "https://example.com/"),
+                               ("サンプル次のページ", "https://example.net/")])
+        _ = sampleTab([("サンプルタブ2", "https://example.com/")])
+        for (title, url) in [("サンプル履歴1", "https://example.com/"),
+                             ("サンプル履歴2", "https://example.org/")] {
+            let entry = HistoryEntry(urlString: url, title: title)
+            history.insert(entry, at: 0); sampleHistoryIDs.insert(entry.id)
+        }
+        let archived = ArchivedPage(title: "サンプル書庫", urlString: "https://example.com/",
+                                    memo: "チュートリアル用サンプルです。")
+        archive.insert(archived, at: 0); sampleArchiveIDs.insert(archived.id)
+        selectTab(first)
+        save()
+    }
+
+    func removeTutorialSamples() {
+        for id in sampleTabIDs { discardWebView(tabID: id) }
+        tabs.removeAll { sampleTabIDs.contains($0.id) }
+        history.removeAll { sampleHistoryIDs.contains($0.id) }
+        archive.removeAll { sampleArchiveIDs.contains($0.id) }
+        sampleTabIDs = []; sampleHistoryIDs = []; sampleArchiveIDs = []
+        if activeTab == nil { switchMode(activeMode) }
+        save()
+    }
+
     func clearHistory() {
         history = []
         save()
@@ -488,6 +639,8 @@ final class BrowserStore: ObservableObject {
         var agreedTermsVersion: Int
         // 後から追加した項目は旧データに無いため任意にします。
         var tutorialCompleted: Bool?
+        var archive: [ArchivedPage]?
+        var homeWidgets: [HomeWidget]?
     }
 
     private func stateFileURL() -> URL {
@@ -523,6 +676,8 @@ final class BrowserStore: ObservableObject {
         appearance = state.appearance
         agreedTermsVersion = state.agreedTermsVersion
         tutorialCompleted = state.tutorialCompleted ?? false
+        archive = state.archive ?? []
+        homeWidgets = state.homeWidgets ?? []
     }
 
     private func applyDefaults() {
@@ -563,7 +718,8 @@ final class BrowserStore: ObservableObject {
             colorTheme: colorTheme,
             appearance: appearance,
             agreedTermsVersion: agreedTermsVersion,
-            tutorialCompleted: tutorialCompleted)
+            tutorialCompleted: tutorialCompleted,
+            archive: archive, homeWidgets: homeWidgets)
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

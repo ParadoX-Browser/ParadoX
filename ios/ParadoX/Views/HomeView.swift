@@ -8,27 +8,28 @@ struct HomeView: View {
     @State private var showingAddBookmark = false
     @State private var newBookmarkTitle = ""
     @State private var newBookmarkURL = ""
+    @State private var deletingBookmark: Bookmark?
 
     private let columns = [GridItem(.adaptive(minimum: 140), spacing: 10)]
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 20) {
+            VStack(spacing: 10) {
                 VStack(spacing: 6) {
                     Image("Logo")
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 104, height: 104)
+                        .frame(width: 84, height: 84)
                         .shadow(color: .black.opacity(0.35), radius: 14, y: 8)
                     Text("ParadoX")
-                        .font(.system(size: 44, weight: .semibold))
+                        .font(.system(size: 36, weight: .semibold))
                         .foregroundStyle(.white)
                         .shadow(color: .black.opacity(0.3), radius: 6, y: 3)
-                    Text("さっきのページ、消えません。")
+                    Text("\(tab.mode.title)モード")
                         .font(.subheadline)
                         .foregroundStyle(.white.opacity(0.85))
                 }
-                .padding(.top, 24)
+                .padding(.top, 10)
 
                 LazyVGrid(columns: columns, spacing: 10) {
                     addTile
@@ -37,18 +38,25 @@ struct HomeView: View {
                                      allowFaviconFetch: tab.mode.keepsPersistentTraces) {
                             store.open(urlString: bookmark.urlString, in: tab)
                         }
-                        .contextMenu {
-                            Button(role: .destructive) {
-                                store.deleteBookmark(bookmark)
-                            } label: {
-                                Label("タイルを削除", systemImage: "trash")
-                            }
+                        .onLongPressGesture {
+                            deletingBookmark = bookmark
                         }
                     }
                 }
                 .padding(.horizontal)
             }
             .padding(.bottom, 24)
+        }
+        .confirmationDialog("タイルを削除しますか？",
+                            isPresented: Binding(
+                                get: { deletingBookmark != nil },
+                                set: { if !$0 { deletingBookmark = nil } }),
+                            titleVisibility: .visible) {
+            Button("削除", role: .destructive) {
+                if let deletingBookmark { store.deleteBookmark(deletingBookmark) }
+                deletingBookmark = nil
+            }
+            Button("やめる", role: .cancel) { deletingBookmark = nil }
         }
         .alert("ブックマークを追加", isPresented: $showingAddBookmark) {
             TextField("名前", text: $newBookmarkTitle)
