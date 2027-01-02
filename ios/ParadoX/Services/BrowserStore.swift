@@ -895,7 +895,7 @@ final class BrowserStore: ObservableObject {
     /// メモに既に載っているタグを除いた分だけを
     /// 「#tag1 #tag2」行として末尾へ足します。
     /// 足すものが無ければ元のメモをそのまま返します。
-    static func memoAppendingLibraryTags(
+    nonisolated static func memoAppendingLibraryTags(
         _ memo: String, tags: [String]) -> String {
         let existing = Set(memo.split(whereSeparator: {
             $0.isWhitespace
