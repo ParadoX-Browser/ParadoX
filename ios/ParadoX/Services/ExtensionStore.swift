@@ -239,6 +239,8 @@ struct ExtensionManifest: Hashable, Sendable {
     var libraryTags: ExtensionLibraryTags?
     var popup: String
     var options: String
+    /// ロゴ画像の相対パスです（icons／default_icon の最大サイズ）。
+    var icon: String
     var hasBackground: Bool
     /// manifest 全体です。未知項目も保持します。
     var raw: [String: JSONValue]
@@ -307,7 +309,26 @@ struct ExtensionManifest: Hashable, Sendable {
                 .stringValue ?? ""
         }
         self.options = options
+        icon = ExtensionManifest.pickIcon(object: object)
         hasBackground = object["background"] != nil
+    }
+
+    /// icons／action.default_icon から一番大きいロゴを選びます。
+    /// 文字列 1 件の形も受けます。
+    static func pickIcon(object: [String: JSONValue]) -> String {
+        func pick(_ value: JSONValue?) -> String {
+            if let path = value?.stringValue { return path }
+            guard let sizes = value?.objectValue else { return "" }
+            let best = sizes.max {
+                (Int($0.key) ?? 0) < (Int($1.key) ?? 0)
+            }
+            return best?.value.stringValue ?? ""
+        }
+        let fromIcons = pick(object["icons"])
+        if !fromIcons.isEmpty { return fromIcons }
+        let action = object["action"]?.objectValue
+            ?? object["browser_action"]?.objectValue
+        return pick(action?["default_icon"])
     }
 }
 
@@ -458,6 +479,32 @@ final class ExtensionStore: ObservableObject {
 
     func isInstalled(id: String) -> Bool {
         `extension`(id: id) != nil
+    }
+
+    /// 版数の比較です（PC 版 hub.js `compareVersions` と同じ）。
+    static func compareVersions(_ a: String, _ b: String) -> Int {
+        func parts(_ value: String) -> [Int] {
+            value.split(separator: ".").map {
+                Int($0.prefix { $0.isNumber }) ?? 0
+            }
+        }
+        let pa = parts(a), pb = parts(b)
+        for index in 0..<max(pa.count, pb.count) {
+            let diff = (index < pa.count ? pa[index] : 0)
+                - (index < pb.count ? pb[index] : 0)
+            if diff != 0 { return diff > 0 ? 1 : -1 }
+        }
+        return 0
+    }
+
+    /// Hub の版がインストール済みより新しい場合、その版数を返します
+    /// （PC 版の state === 'update' 相当）。
+    func availableUpdate(entry: HubEntry) -> String? {
+        guard let current = `extension`(id: entry.id),
+              !entry.version.isEmpty,
+              ExtensionStore.compareVersions(
+                entry.version, current.version) > 0 else { return nil }
+        return entry.version
     }
 
     func extensionDirectory(id: String) -> URL {
@@ -645,7 +692,12 @@ final class ExtensionStore: ObservableObject {
                 ? manifest.popup : "",
             options: ExtensionStore.isSafeExtensionPath(manifest.options)
                 ? manifest.options : "",
-            enabled: true, source: "hub",
+            icon: ExtensionStore.isSafeExtensionPath(manifest.icon)
+                ? manifest.icon : "",
+            // 更新時は有効・無効を引き継ぎます。保存データ
+            // （chrome.storage.local 相当）も別置きなので残ります。
+            enabled: `extension`(id: id)?.enabled ?? true,
+            source: "hub",
             sha256: prepared.entry.sha256)
         installed.removeAll { $0.id == id }
         installed.append(ext)

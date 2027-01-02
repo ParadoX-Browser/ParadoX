@@ -521,6 +521,8 @@ struct InstalledExtension: Codable, Identifiable, Hashable, Sendable {
     var popup: String
     /// 設定ページの相対パスです。無ければ空文字列です。
     var options: String
+    /// ロゴ画像の相対パスです（manifest の icons）。無ければ空文字列です。
+    var icon: String
     var enabled: Bool
     /// 入手元です。Hub から入れたものは `hub` です。
     var source: String
@@ -531,7 +533,8 @@ struct InstalledExtension: Codable, Identifiable, Hashable, Sendable {
          permissions: [String] = [], hostPermissions: [String] = [],
          contentScripts: [ExtensionContentScript] = [],
          libraryTags: ExtensionLibraryTags? = nil,
-         popup: String = "", options: String = "", enabled: Bool = true,
+         popup: String = "", options: String = "", icon: String = "",
+         enabled: Bool = true,
          source: String = "hub", sha256: String = "") {
         self.id = id
         self.name = name
@@ -543,6 +546,7 @@ struct InstalledExtension: Codable, Identifiable, Hashable, Sendable {
         self.libraryTags = libraryTags
         self.popup = popup
         self.options = options
+        self.icon = icon
         self.enabled = enabled
         self.source = source
         self.sha256 = sha256
@@ -554,7 +558,8 @@ struct InstalledExtension: Codable, Identifiable, Hashable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, name, version, description, permissions, hostPermissions
-        case contentScripts, libraryTags, popup, options, enabled, source
+        case contentScripts, libraryTags, popup, options, icon, enabled
+        case source
         case sha256
     }
 
@@ -577,6 +582,8 @@ struct InstalledExtension: Codable, Identifiable, Hashable, Sendable {
         popup = try container.decodeIfPresent(String.self, forKey: .popup) ?? ""
         options = try container.decodeIfPresent(
             String.self, forKey: .options) ?? ""
+        icon = try container.decodeIfPresent(
+            String.self, forKey: .icon) ?? ""
         enabled = try container.decodeIfPresent(
             Bool.self, forKey: .enabled) ?? true
         source = try container.decodeIfPresent(

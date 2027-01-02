@@ -5,6 +5,7 @@ import UIKit
 /// 下部固定バーに ← ・ → ＋アドレス欄（右端に再読み込み）＋タブ数＋＋ を置きます。
 struct BrowserView: View {
     @EnvironmentObject private var store: BrowserStore
+    @Environment(\.scenePhase) private var scenePhase
     @State private var addressText = ""
     @State private var addressFocused = false
     @State private var showingTree = false
@@ -161,6 +162,26 @@ struct BrowserView: View {
                 Text("新しいバージョン I\(update.version) (\(update.build)) があります（現在 \(BrowserStore.displayVersion)）。\nダウンロードしますか？")
             }
         }
+        .alert("拡張機能のアップデートが来ました！",
+               isPresented: Binding(
+                   get: {
+                       !store.extensionUpdateChecker.available.isEmpty
+                           && store.updateChecker.availableUpdate == nil
+                   },
+                   set: { if !$0 { store.extensionUpdateChecker.snooze() } })) {
+            Button("拡張機能を開く") {
+                store.extensionUpdateChecker.dismissForOpeningPanel()
+                panel = .extensions
+            }
+            Button("あとで", role: .cancel) {
+                store.extensionUpdateChecker.snooze()
+            }
+        } message: {
+            Text(store.extensionUpdateChecker.available.map {
+                "「\($0.name)」v\($0.currentVersion) → v\($0.newVersion)"
+            }.joined(separator: "\n")
+                + "\n拡張機能画面の「インストール済み」から更新できます。")
+        }
         .alert("パスワードを保存しますか？",
                isPresented: Binding(
                    get: { store.pendingCredential != nil },
@@ -210,10 +231,28 @@ struct BrowserView: View {
             Task {
                 await store.updateChecker.checkOnLaunch(
                     mode: store.activeMode)
+                await store.extensionUpdateChecker.checkIfNeeded(
+                    mode: store.activeMode,
+                    extensions: store.extensionStore)
             }
             // 初期設定の直後（未完了の場合）にチュートリアルを出します。
             if !store.tutorialCompleted {
                 tutorialStep = 0
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // 日を越えて復帰したときは、未更新分を改めて案内します。
+            guard phase == .active else { return }
+            Task {
+                await store.extensionUpdateChecker.checkIfNeeded(
+                    mode: store.activeMode,
+                    extensions: store.extensionStore)
+            }
+        }
+        .onChange(of: store.activeMode) { _, mode in
+            Task {
+                await store.extensionUpdateChecker.checkIfNeeded(
+                    mode: mode, extensions: store.extensionStore)
             }
         }
         .onChange(of: store.tutorialRequested) { _, requested in

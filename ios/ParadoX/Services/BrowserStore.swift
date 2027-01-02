@@ -92,6 +92,7 @@ final class BrowserStore: ObservableObject {
     /// 拡張向けイベント（events.poll 用、メモリ内のみ）。
     let extensionEvents = ExtensionEventLog()
     let updateChecker = UpdateChecker()
+    let extensionUpdateChecker = ExtensionUpdateChecker()
 
     private var webViews: [UUID: WKWebView] = [:]
     private var delegates: [UUID: WebViewDelegate] = [:]

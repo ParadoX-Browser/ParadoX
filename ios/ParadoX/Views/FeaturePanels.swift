@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import WebKit
 
 /// 右スライドインパネル共通の見出しです。
@@ -285,13 +286,17 @@ struct ExtensionsPanel: View {
                 onClose: { pageRequest = nil })
         }
         .alert(
-            "拡張機能を追加",
+            pendingInstall.map {
+                extensions.isInstalled(id: $0.entry.id)
+                    ? "拡張機能を更新" : "拡張機能を追加"
+            } ?? "拡張機能を追加",
             isPresented: Binding(
                 get: { pendingInstall != nil },
                 set: { if !$0 { pendingInstall = nil } }),
             presenting: pendingInstall
         ) { prepared in
-            Button("追加") { confirmInstall(prepared) }
+            Button(extensions.isInstalled(id: prepared.entry.id)
+                   ? "更新" : "追加") { confirmInstall(prepared) }
             Button("やめる", role: .cancel) {}
         } message: { prepared in
             Text(confirmationText(prepared))
@@ -308,11 +313,20 @@ struct ExtensionsPanel: View {
             }
             ForEach(extensions.installed) { ext in
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack {
+                    HStack(spacing: 10) {
+                        installedLogo(ext)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(ext.name).font(.subheadline.bold()).lineLimit(1)
                             Text(ext.version).font(.caption)
                                 .foregroundStyle(palette.muted)
+                            if let update = hubEntries.first(
+                                where: { $0.id == ext.id })
+                                .flatMap({ extensions.availableUpdate(
+                                    entry: $0) }) {
+                                Text("更新あり: v\(update)")
+                                    .font(.caption.bold())
+                                    .foregroundStyle(palette.accent2)
+                            }
                         }
                         Spacer()
                         Toggle("", isOn: Binding(
@@ -331,6 +345,19 @@ struct ExtensionsPanel: View {
                             Button("設定") { openPage(id: ext.id, popup: false) }
                                 .foregroundStyle(palette.accent2)
                         }
+                        if let entry = hubEntries.first(
+                            where: { $0.id == ext.id }),
+                           let update = extensions.availableUpdate(
+                               entry: entry) {
+                            Button(busy ? "更新中です"
+                                   : "更新する（v\(ext.version)"
+                                       + " → v\(update)）") {
+                                Task { await install(entry) }
+                            }
+                            .font(.caption.bold())
+                            .foregroundStyle(palette.accent2)
+                            .disabled(busy)
+                        }
                         Spacer()
                         Button("削除", role: .destructive) {
                             try? extensions.uninstall(id: ext.id)
@@ -346,7 +373,11 @@ struct ExtensionsPanel: View {
     }
 
     private var filteredHub: [HubEntry] {
-        hubEntries.filter { $0.matches(query: query) }
+        // インストール済みは「Hubから追加」に出しません。
+        // 更新は「インストール済み」側の更新ボタンから行います。
+        hubEntries.filter {
+            !extensions.isInstalled(id: $0.id) && $0.matches(query: query)
+        }
     }
 
     private var hubSection: some View {
@@ -361,8 +392,11 @@ struct ExtensionsPanel: View {
             }
             .padding(.horizontal, 12).frame(height: 38)
             .background(palette.tileBackground, in: Capsule())
-            if hubEntries.isEmpty {
-                Text(busy ? "読み込み中です。" : "Hubに拡張機能がありません。")
+            if filteredHub.isEmpty {
+                Text(busy ? "読み込み中です。"
+                     : hubEntries.isEmpty
+                         ? "Hubに拡張機能がありません。"
+                         : "追加できる拡張機能はありません。")
                     .font(.caption).foregroundStyle(palette.muted)
             }
             ForEach(filteredHub) { entry in
@@ -390,6 +424,20 @@ struct ExtensionsPanel: View {
                 .font(.caption2).foregroundStyle(palette.muted)
             if let reason = ExtensionStore.blockReason(entry: entry) {
                 Text(reason).font(.caption).foregroundStyle(.orange)
+            } else if let current = extensions.extension(id: entry.id),
+                      let update = extensions.availableUpdate(entry: entry) {
+                if !entry.auditVerified {
+                    Text("未監査の拡張機能です。内容を確認のうえ更新してください。")
+                        .font(.caption).foregroundStyle(.orange)
+                }
+                Text("インストール済み: v\(current.version)")
+                    .font(.caption).foregroundStyle(palette.muted)
+                Button(busy ? "更新中です"
+                       : "更新する（v\(current.version) → v\(update)）") {
+                    Task { await install(entry) }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(busy)
             } else if extensions.isInstalled(id: entry.id) {
                 Text("インストール済みです。").font(.caption)
                     .foregroundStyle(palette.muted)
@@ -439,8 +487,13 @@ struct ExtensionsPanel: View {
     private func confirmInstall(_ prepared: PreparedExtensionInstall) {
         pendingInstall = nil
         do {
+            let wasInstalled = extensions.isInstalled(
+                id: prepared.entry.id)
             _ = try extensions.install(prepared: prepared)
-            message = "「\(prepared.entry.name)」を追加しました。"
+            message = wasInstalled
+                ? "「\(prepared.entry.name)」を"
+                    + "v\(prepared.manifest.version)に更新しました。"
+                : "「\(prepared.entry.name)」を追加しました。"
         } catch {
             message = "追加できませんでした: \(error.localizedDescription)"
         }
@@ -461,7 +514,13 @@ struct ExtensionsPanel: View {
             lines.append("")
         }
         lines.append("作者: \(prepared.entry.author)")
-        lines.append("バージョン: \(prepared.manifest.version)")
+        if let current = extensions.extension(id: prepared.entry.id) {
+            lines.append("バージョン: v\(current.version) → "
+                + "v\(prepared.manifest.version)（更新）")
+            lines.append("設定と有効・無効の状態は引き継がれます。")
+        } else {
+            lines.append("バージョン: \(prepared.manifest.version)")
+        }
         if !prepared.hashVerified {
             lines.append("⚠ ハッシュ照合ができませんでした。")
         }
@@ -489,6 +548,40 @@ struct ExtensionsPanel: View {
         lines.append("全モードで使えます。タブ・ツリーは開いた"
             + "モードの範囲だけが見えます。")
         return lines.joined(separator: "\n")
+    }
+
+    /// インストール済み一覧のロゴです。拡張フォルダ内の画像を
+    /// 優先し、無ければ Hub の写真、それも無ければ頭文字です。
+    /// 旧版で入れた拡張は icon 未記録のため Hub 写真で補います。
+    @ViewBuilder
+    private func installedLogo(_ ext: InstalledExtension) -> some View {
+        Group {
+            if !ext.icon.isEmpty,
+               let url = extensions.fileURL(
+                   id: ext.id, relativePath: ext.icon),
+               let image = UIImage(contentsOfFile: url.path) {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else if let url = hubEntries.first(
+                where: { $0.id == ext.id })?.iconURL {
+                AsyncImage(url: url) { image in
+                    image.resizable().scaledToFill()
+                } placeholder: {
+                    logoPlaceholder(ext)
+                }
+            } else {
+                logoPlaceholder(ext)
+            }
+        }
+        .frame(width: 40, height: 40)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func logoPlaceholder(_ ext: InstalledExtension) -> some View {
+        ZStack {
+            palette.accent2
+            Text(ext.name.isEmpty ? "?" : String(ext.name.prefix(1)))
+                .font(.headline.bold()).foregroundStyle(.white)
+        }
     }
 
     private func openPage(id: String, popup: Bool) {
