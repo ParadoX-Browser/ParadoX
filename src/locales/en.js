@@ -1007,7 +1007,9 @@
     'GitHubのリリースを確認し、新しい版があれば案内します。':
       'Checks GitHub releases and announces a new version when one is out.',
     公開ハッシュが無いため中止しました: 'Aborted: no published hash',
-    '…メニュー→同期。暗号化して同期': '… menu → Sync. Encrypted sync'
+    '…メニュー→同期。暗号化して同期': '… menu → Sync. Encrypted sync',
+    十: '十',
+    千: '千'
   };
 
   if (typeof module !== 'undefined' && module.exports) {

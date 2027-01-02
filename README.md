@@ -410,7 +410,7 @@ Linux版はFlatpakで配布する（Arch / CachyOS / Ubuntu等、Flatpakが
 
 ```sh
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install --user ./ParadoX-L1.1.0-x86_64.flatpak
+flatpak install --user ./ParadoX-L1.1.1-x86_64.flatpak
 flatpak run org.paradox.browser
 ```
 
@@ -425,13 +425,13 @@ GPU、音声、ネットワーク、ダウンロードフォルダへの書き�
 ### tar.gz
 
 ```sh
-tar xzf paradox-browser-1.1.0.tar.gz
-./paradox-browser-1.1.0/paradox-browser
+tar xzf paradox-browser-1.1.1.tar.gz
+./paradox-browser-1.1.1/paradox-browser
 ```
 
 ### Arch Linux / CachyOSパッケージ（PKGBUILD）
 
-同梱の `paradox-1.1.0.tar.gz`（ソース）と `PKGBUILD` を同じディレクトリに置いて：
+同梱の `paradox-1.1.1.tar.gz`（ソース）と `PKGBUILD` を同じディレクトリに置いて：
 
 ```sh
 makepkg -si
@@ -442,7 +442,7 @@ makepkg -si
 
 ### Windows
 
-`ParadoX-W1.1.0-win-x64-unpacked.zip` を展開し、フォルダ内の
+`ParadoX-W1.1.1-win-x64-unpacked.zip` を展開し、フォルダ内の
 `ParadoX.exe` を実行する（zipの中身を直接実行しないこと）。
 署名なしのためSmartScreen警告が出たら「詳細情報」→「実行」。
 
