@@ -14,7 +14,9 @@ struct TabsView: View {
     @State private var dragOffset: CGSize = .zero
     @State private var actionTab: BrowserTab?
 
-    private let columns = [GridItem(.adaptive(minimum: 150), spacing: 12)]
+    /// タブカードは横3列です。
+    private let columns = Array(
+        repeating: GridItem(.flexible(), spacing: 8), count: 3)
 
     var body: some View {
         ZStack {
@@ -153,7 +155,7 @@ struct TabsView: View {
             .buttonStyle(.plain)
 
             if expanded {
-                LazyVGrid(columns: columns, spacing: 12) {
+                LazyVGrid(columns: columns, spacing: 8) {
                     ForEach(sectionTabs) { tab in
                         tabCard(tab)
                     }
@@ -169,12 +171,12 @@ struct TabsView: View {
     private func tabCard(_ tab: BrowserTab) -> some View {
         let isActive = tab.id == store.activeTabID
         let isDragging = draggingTabID == tab.id
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack {
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 4) {
                 Image(systemName: tab.mode.symbolName)
-                    .font(.caption).foregroundStyle(palette.muted)
+                    .font(.caption2).foregroundStyle(palette.muted)
                 Text(store.section(id: tab.sectionID)?.name ?? "")
-                    .font(.caption).foregroundStyle(palette.muted).lineLimit(1)
+                    .font(.caption2).foregroundStyle(palette.muted).lineLimit(1)
                 Spacer()
                 Button {
                     withAnimation(.easeInOut(duration: 0.1)) {
@@ -191,8 +193,8 @@ struct TabsView: View {
                 .accessibilityLabel("タブを閉じる")
             }
             Text(tab.title)
-                .font(.subheadline.weight(isActive ? .bold : .regular))
-                .lineLimit(2)
+                .font(.footnote.weight(isActive ? .bold : .semibold))
+                .lineLimit(3)
             Text(tab.currentURLString ?? "ホーム")
                 .font(.caption2).foregroundStyle(palette.muted).lineLimit(1)
             if tab.mode == .temporary, let expiresAt = tab.expiresAt {
@@ -201,8 +203,8 @@ struct TabsView: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(10)
-        .frame(height: 110)
+        .padding(8)
+        .frame(height: 112)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(isActive ? store.colorTheme.accent.opacity(0.35)
                              : palette.tileBackground,
@@ -253,8 +255,8 @@ struct TabsView: View {
                     return
                 }
                 if abs(t.height) > 60 {
-                    // 上下ドラッグで並び替え（カード高さ約110pt刻み）。
-                    let steps = Int((t.height / 110).rounded())
+                    // 上下ドラッグで並び替え（横3列なので1行分＝3件刻み）。
+                    let steps = Int((t.height / 120).rounded()) * 3
                     if let current = store.tabs.firstIndex(where: { $0.id == tab.id }) {
                         withAnimation(.easeInOut(duration: 0.1)) {
                             store.moveTab(tab.id, toIndex: current + steps)
@@ -337,7 +339,7 @@ struct TabsView: View {
                 Text("新しいタブ").font(.caption)
             }
             .foregroundStyle(palette.text)
-            .frame(height: 110)
+            .frame(height: 112)
             .frame(maxWidth: .infinity)
             .background(palette.tileBackground,
                         in: RoundedRectangle(cornerRadius: 6))
