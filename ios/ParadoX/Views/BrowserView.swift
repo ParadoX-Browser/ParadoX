@@ -21,6 +21,8 @@ struct BrowserView: View {
     @State private var showingArchiveMemo = false
     @State private var findText = ""
     @State private var showingFind = false
+    @State private var showingBookmarkBar = false
+    @State private var screenshotItem: ScreenshotItem?
     @State private var toast: String?
 
     enum PanelKind: Identifiable {
@@ -57,7 +59,9 @@ struct BrowserView: View {
                 bottomBar
             }
 
-            edgeSwipeStrips
+            if store.activeTab?.isHome != true {
+                edgeSwipeStrips
+            }
 
             if store.pendingClosedTab != nil {
                 undoBar
@@ -76,6 +80,14 @@ struct BrowserView: View {
             if showingModePopup { modePopup }
             if showingTabButtonPopup { tabButtonPopup }
             if showingFind { findBar }
+            if showingBookmarkBar {
+                BookmarkBarView(
+                    onClose: { showingBookmarkBar = false },
+                    onArchive: { archiveMemo = ""; showingArchiveMemo = true },
+                    onScreenshot: { takeScreenshot() },
+                    onZoom: { cycleZoom() })
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
             panelOverlay
             if showingSplash {
                 SplashView(theme: store.colorTheme) {
@@ -100,10 +112,15 @@ struct BrowserView: View {
                     })
             }
         }
+        .animation(.easeOut(duration: 0.22), value: showingBookmarkBar)
         .sheet(isPresented: $showingTree) { TreeView() }
+        .sheet(item: $screenshotItem) { item in
+            ShareSheet(items: [item.image])
+        }
         .crossGesture(theme: store.colorTheme,
                       isEnabled: panel == nil && !showingMenu
-                          && !showingTabs && !showingSections) { direction in
+                          && !showingTabs && !showingSections
+                          && !showingBookmarkBar) { direction in
             handleCross(direction)
         }
         .alert("アップデートが来ました！",
@@ -363,6 +380,8 @@ struct BrowserView: View {
                     .frame(width: 34, height: 38)
             }
             .disabled(!(store.activeTab?.tree.canGoBack ?? false))
+            .opacity(store.activeTab?.tree.canGoBack == true ? 1 : 0.3)
+            .accessibilityLabel("戻る")
 
             Button {
                 showingTree = true
@@ -380,6 +399,8 @@ struct BrowserView: View {
                     .frame(width: 34, height: 38)
             }
             .disabled(!(store.activeTab?.tree.canGoForward ?? false))
+            .opacity(store.activeTab?.tree.canGoForward == true ? 1 : 0.3)
+            .accessibilityLabel("進む")
 
             addressField
 
@@ -587,6 +608,8 @@ struct BrowserView: View {
             panel = .settings
         case .history:
             panel = .history
+        case .bookmark:
+            showingBookmarkBar = true
         case .archiveCurrent:
             archiveMemo = ""
             showingArchiveMemo = true
@@ -620,8 +643,7 @@ struct BrowserView: View {
             archiveMemo = ""
             showingArchiveMemo = true
         case .right:
-            store.toggleBookmarkForActiveTab()
-            showToast("ブックマークを切り替えました")
+            showingBookmarkBar = true
         case .center:
             showingTree = true
         }
@@ -681,6 +703,30 @@ struct BrowserView: View {
             .replacingOccurrences(of: "'", with: "\\'")
         store.webView(for: tab).evaluateJavaScript(
             "window.find('\(escaped)')")
+    }
+
+    private struct ScreenshotItem: Identifiable {
+        let id = UUID()
+        let image: UIImage
+    }
+
+    /// ブックマークバーが消えてから画面を撮り、共有シートで渡します。
+    private func takeScreenshot() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            guard let window = UIApplication.shared.connectedScenes
+                .compactMap({ $0 as? UIWindowScene })
+                .flatMap(\.windows)
+                .first(where: \.isKeyWindow) else {
+                showToast("スクリーンショットを撮れませんでした")
+                return
+            }
+            let renderer = UIGraphicsImageRenderer(bounds: window.bounds)
+            let image = renderer.image { _ in
+                window.drawHierarchy(in: window.bounds,
+                                     afterScreenUpdates: true)
+            }
+            screenshotItem = ScreenshotItem(image: image)
+        }
     }
 
     private func cycleZoom() {

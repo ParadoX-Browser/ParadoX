@@ -30,7 +30,7 @@ struct TutorialOverlay: View {
              body: "「←」「→」や画面端スワイプで世界線を戻る／進むできます。サンプルタブで試してください。",
              symbol: "arrow.left.arrow.right", cardAtBottom: false),
         Step(title: "十字ジェスチャー",
-             body: "ページの上で指で円を描くと十字が出ます。右はブックマーク、上は新しいタブ、下はタブ削除（元に戻せます）、左は書庫へ、そのまま離すとツリーです。",
+             body: "ページの上で指で円を描くと十字が出ます。右はブックマークバー、上は新しいタブ、下はタブ削除（元に戻せます）、左は書庫へ、そのまま離すとツリーです。",
              symbol: "hand.draw", cardAtBottom: false),
         Step(title: "セクションとCookie共有",
              body: "上部のセクション名から開けます。セクションごとにログイン状態が分かれ、長押しで並び替えやCookie共有枠の変更ができます。",

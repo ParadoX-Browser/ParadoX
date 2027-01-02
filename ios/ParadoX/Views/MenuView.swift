@@ -29,8 +29,7 @@ struct MenuView: View {
                     onSelect(.history)
                 }
                 tile(systemImage: "star", title: "ブックマーク") {
-                    store.toggleBookmarkForActiveTab()
-                    onClose()
+                    onSelect(.bookmark)
                 }
                 tile(systemImage: "books.vertical", title: "書庫へ") {
                     onSelect(.archiveCurrent)
@@ -100,7 +99,7 @@ struct MenuView: View {
 }
 
 enum MenuDestination {
-    case translate, zoom, findInPage, settings, theme, history
+    case translate, zoom, findInPage, settings, theme, history, bookmark
     case archiveCurrent, sections, sync, downloads, vault
     case librarySearch, extensions, tutorial, help
 }

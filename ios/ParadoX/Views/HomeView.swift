@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// ホーム画面です。角ばった半透明タイルのブックマークを並べます。
 /// タイルの比率・角丸は PC 版（150×110・角丸 6px）に寄せています。
@@ -98,6 +99,28 @@ struct HomeView: View {
             }
             .padding(.bottom, 24)
         }
+        // 端から端まで大きく横スワイプしたらモードを切り替えます
+        // （左スワイプで次のモード、右スワイプで前のモード。
+        // シークレット・通常・一時 の端で止まり、循環はしません）。
+        // タイルのタップや縦スクロールと喧嘩しないよう、
+        // 画面幅の半分以上の横移動でだけ判定します。
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 80)
+                .onEnded { value in
+                    let width = UIScreen.main.bounds.width
+                    let dx = value.translation.width
+                    let dy = value.translation.height
+                    guard abs(dx) > width * 0.5,
+                          abs(dx) > abs(dy) * 2.5 else { return }
+                    let modes = BrowserMode.allCases
+                    guard let index = modes.firstIndex(
+                        of: store.activeMode) else { return }
+                    let next = dx < 0 ? index + 1 : index - 1
+                    guard modes.indices.contains(next) else { return }
+                    withAnimation(.easeInOut(duration: 0.1)) {
+                        store.switchMode(modes[next])
+                    }
+                })
         .confirmationDialog("タイルを削除しますか？",
                             isPresented: Binding(
                                 get: { deletingBookmark != nil },
