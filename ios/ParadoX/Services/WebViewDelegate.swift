@@ -237,6 +237,162 @@ final class WebViewDelegate: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
         }
     }
 
+    // MARK: - サイトからの許可要求（カメラ／マイク／動き）
+
+    /// getUserMedia の許可要求です。これに応答しないとサイトは
+    /// カメラ／マイクを使えません。許可した記録はセクションごとに
+    /// 覚え、シークレット／一時モードでは保存しません。
+    func webView(_ webView: WKWebView,
+                 requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                 initiatedByFrame frame: WKFrameInfo,
+                 type: WKMediaCaptureType,
+                 decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        let kind: String
+        let label: String
+        switch type {
+        case .camera:
+            kind = "camera"; label = "カメラ"
+        case .microphone:
+            kind = "microphone"; label = "マイク"
+        case .cameraAndMicrophone:
+            kind = "cameraAndMicrophone"; label = "カメラとマイク"
+        @unknown default:
+            kind = "media"; label = "カメラとマイク"
+        }
+        askPermission(origin: origin, kind: kind, label: label) { granted in
+            decisionHandler(granted ? .grant : .deny)
+        }
+    }
+
+    /// 端末の向き・動き（deviceorientation 等）の許可要求です。
+    func webView(_ webView: WKWebView,
+                 requestDeviceOrientationAndMotionPermissionFor origin: WKSecurityOrigin,
+                 initiatedByFrame frame: WKFrameInfo,
+                 decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        askPermission(origin: origin, kind: "motion",
+                      label: "端末の向きと動き") { granted in
+            decisionHandler(granted ? .grant : .deny)
+        }
+    }
+
+    private func askPermission(origin: WKSecurityOrigin, kind: String,
+                               label: String,
+                               completion: @escaping (Bool) -> Void) {
+        let originString = "\(origin.protocol)://\(origin.host)"
+            + (origin.port == 0 ? "" : ":\(origin.port)")
+        Task { @MainActor [weak store, tabID = self.tabID] in
+            guard let store,
+                  let tab = store.tabs.first(where: { $0.id == tabID })
+            else {
+                completion(false)
+                return
+            }
+            if store.hasMediaPermission(sectionID: tab.sectionID,
+                                        origin: originString, kind: kind) {
+                completion(true)
+                return
+            }
+            let alert = UIAlertController(
+                title: "\(label)の使用を許可しますか？",
+                message: "\(origin.host) が\(label)を使おうとしています。",
+                preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "許可しない",
+                                          style: .cancel) { _ in
+                completion(false)
+            })
+            alert.addAction(UIAlertAction(title: "許可する",
+                                          style: .default) { _ in
+                Task { @MainActor in
+                    store.rememberMediaPermission(
+                        sectionID: tab.sectionID, origin: originString,
+                        kind: kind, mode: tab.mode)
+                }
+                completion(true)
+            })
+            Self.present(alert)
+        }
+    }
+
+    // MARK: - JavaScript のダイアログ
+
+    /// alert() / confirm() / prompt() に応答します。
+    /// 未実装だと何も表示されず、サイト側が止まってしまいます。
+    func webView(_ webView: WKWebView,
+                 runJavaScriptAlertPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping () -> Void) {
+        let alert = UIAlertController(
+            title: frame.request.url?.host, message: message,
+            preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in
+            completionHandler()
+        })
+        Self.present(alert) { completionHandler() }
+    }
+
+    func webView(_ webView: WKWebView,
+                 runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping (Bool) -> Void) {
+        let alert = UIAlertController(
+            title: frame.request.url?.host, message: message,
+            preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "キャンセル",
+                                      style: .cancel) { _ in
+            completionHandler(false)
+        })
+        alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in
+            completionHandler(true)
+        })
+        Self.present(alert) { completionHandler(false) }
+    }
+
+    func webView(_ webView: WKWebView,
+                 runJavaScriptTextInputPanelWithPrompt prompt: String,
+                 defaultText: String?,
+                 initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping (String?) -> Void) {
+        let alert = UIAlertController(
+            title: frame.request.url?.host, message: prompt,
+            preferredStyle: .alert)
+        alert.addTextField { $0.text = defaultText }
+        alert.addAction(UIAlertAction(title: "キャンセル",
+                                      style: .cancel) { _ in
+            completionHandler(nil)
+        })
+        alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in
+            completionHandler(alert.textFields?.first?.text ?? "")
+        })
+        Self.present(alert) { completionHandler(nil) }
+    }
+
+    /// 最前面の画面へアラートを出します。出せない場合は
+    /// onFailure を呼んで、サイト側を止めたままにしません。
+    @MainActor
+    private static func present(_ alert: UIAlertController,
+                                onFailure: (() -> Void)? = nil) {
+        let scenes = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+        let window = scenes.flatMap { $0.windows }
+            .first { $0.isKeyWindow }
+            ?? scenes.first?.windows.first
+        guard var top = window?.rootViewController else {
+            onFailure?()
+            return
+        }
+        while let presented = top.presentedViewController {
+            top = presented
+        }
+        // 別のアラートが出ている間は重ねず、少し待って出し直します。
+        if top is UIAlertController {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                present(alert, onFailure: onFailure)
+            }
+            return
+        }
+        top.present(alert, animated: true)
+    }
+
     func webView(_ webView: WKWebView,
                  createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction,

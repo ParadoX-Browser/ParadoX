@@ -39,6 +39,16 @@ targets:
         UIRequiresFullScreen: false
         ITSAppUsesNonExemptEncryption: false
         NSFaceIDUsageDescription: パスワード保管庫を開くためにFace IDを使います。
+        # 用途説明文が無いままサイトがカメラ等を使おうとすると、
+        # iOS がアプリを強制終了させます。ブラウザとして必要な分を
+        # すべて入れておきます（実際に使うかどうかはサイト次第で、
+        # 使う前に必ず確認が出ます）。
+        NSCameraUsageDescription: ウェブサイトがカメラを使うときに、許可するか確認したうえで使います。
+        NSMicrophoneUsageDescription: ウェブサイトがマイクを使うときに、許可するか確認したうえで使います。
+        NSLocationWhenInUseUsageDescription: ウェブサイトが現在地を使うときに、許可するか確認したうえで使います。
+        NSPhotoLibraryUsageDescription: ウェブサイトへ写真を選んで渡すときに使います。
+        NSPhotoLibraryAddUsageDescription: ウェブサイトの画像やスクリーンショットを写真へ保存するときに使います。
+        NSMotionUsageDescription: ウェブサイトが端末の向きや動きを使うときに、許可するか確認したうえで使います。
     settings:
       base:
         # 仮置きの Bundle ID です。TestFlight 提出前に、父親の

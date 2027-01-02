@@ -46,6 +46,36 @@ final class BrowserStore: ObservableObject {
     @Published var tutorialCompleted = false
     /// メニューからチュートリアル再表示が求められた合図です。
     @Published var tutorialRequested = false
+    /// サイトへ許可したカメラ／マイク等の記録です。
+    /// キーは「セクションID|オリジン|種類」。通常モードの分だけ
+    /// 保存し、シークレット／一時モードの分はメモリ内のみです。
+    /// 拒否は覚えず、次回また確認します（誤って拒否しても詰まらないため）。
+    private var mediaPermissionGrants: Set<String> = Set(
+        UserDefaults.standard.stringArray(
+            forKey: "mediaPermissionGrants") ?? [])
+
+    func hasMediaPermission(sectionID: UUID, origin: String,
+                            kind: String) -> Bool {
+        mediaPermissionGrants.contains(
+            "\(sectionID.uuidString)|\(origin)|\(kind)")
+    }
+
+    func rememberMediaPermission(sectionID: UUID, origin: String,
+                                 kind: String, mode: BrowserMode) {
+        mediaPermissionGrants.insert(
+            "\(sectionID.uuidString)|\(origin)|\(kind)")
+        guard mode.keepsPersistentTraces else { return }
+        // 保存するのは通常モードのセクションの分だけです。
+        let normalSectionIDs = Set(
+            sections.filter { $0.mode == .normal }
+                .map { $0.id.uuidString })
+        let persisted = mediaPermissionGrants.filter { key in
+            normalSectionIDs.contains(
+                String(key.prefix(while: { $0 != "|" })))
+        }
+        UserDefaults.standard.set(
+            Array(persisted), forKey: "mediaPermissionGrants")
+    }
 
     let dataStoreProvider = DataStoreProvider()
     let syncEngine = SyncEngine()
@@ -150,6 +180,9 @@ final class BrowserStore: ObservableObject {
         let ownerSection = section(id: tab.sectionID) ?? mainSection(for: tab.mode)
         configuration.websiteDataStore = dataStoreProvider.dataStore(for: ownerSection)
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
+        // カメラ映像や動画をページ内でそのまま再生できるようにします
+        // （既定では全画面再生に寄ってしまいます）。
+        configuration.allowsInlineMediaPlayback = true
         configuration.applicationNameForUserAgent = "ParadoX/\(BrowserStore.displayVersion)"
 
         let webView = WKWebView(frame: .zero, configuration: configuration)
