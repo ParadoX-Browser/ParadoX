@@ -148,7 +148,7 @@ struct SplashView: View {
                 ZStack {
                     // 輪です。X が出ていくにつれて広がりながら消えます。
                     if ringAlpha > 0 {
-                        let diameter = 136 * (textSize / 76) * ringScale
+                        let diameter: CGFloat = 136 * (textSize / 76) * CGFloat(ringScale)
                         Circle()
                             .fill(RadialGradient(
                                 colors: [Color.white.opacity(0.28),

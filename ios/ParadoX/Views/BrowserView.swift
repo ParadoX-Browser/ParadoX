@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// ブラウザ本体の画面です。上部にモード（1ボタン）・セクション・メニュー、
 /// 下部固定バーに ← ・ → ＋アドレス欄（右端に再読み込み）＋タブ数＋＋ を置きます。
@@ -105,6 +106,25 @@ struct BrowserView: View {
                           && !showingTabs && !showingSections) { direction in
             handleCross(direction)
         }
+        .alert("アップデートが来ました！",
+               isPresented: Binding(
+                   get: { store.updateChecker.availableUpdate != nil },
+                   set: { if !$0 { store.updateChecker.snooze() } })) {
+            Button("ダウンロードする") {
+                if let update = store.updateChecker.availableUpdate,
+                   let url = URL(string: update.testFlightURL) {
+                    UIApplication.shared.open(url)
+                }
+                store.updateChecker.availableUpdate = nil
+            }
+            Button("あとで", role: .cancel) {
+                store.updateChecker.snooze()
+            }
+        } message: {
+            if let update = store.updateChecker.availableUpdate {
+                Text("新しいバージョン I\(update.version) (\(update.build)) があります（現在 \(BrowserStore.displayVersion)）。\nダウンロードしますか？")
+            }
+        }
         .alert("パスワードを保存しますか？",
                isPresented: Binding(
                    get: { store.pendingCredential != nil },
@@ -150,6 +170,10 @@ struct BrowserView: View {
             syncAddressText()
             if SplashDailyGate.consumeShouldShowToday() {
                 showingSplash = true
+            }
+            Task {
+                await store.updateChecker.checkOnLaunch(
+                    mode: store.activeMode)
             }
             // 初期設定の直後（未完了の場合）にチュートリアルを出します。
             if !store.tutorialCompleted {

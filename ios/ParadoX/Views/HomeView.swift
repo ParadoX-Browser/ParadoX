@@ -13,7 +13,52 @@ struct HomeView: View {
     @State private var showingWidgetPicker = false
     @State private var editingWidget: HomeWidget?
 
-    private let columns = [GridItem(.adaptive(minimum: 140), spacing: 10)]
+    /// タイルは横3列です。ウィジェットの2列幅はこの中で成立させます。
+    private enum TileItem: Identifiable {
+        case add
+        case widget(HomeWidget)
+        case bookmark(Bookmark)
+        var id: String {
+            switch self {
+            case .add: return "add"
+            case .widget(let widget): return "widget-\(widget.id)"
+            case .bookmark(let bookmark): return "bookmark-\(bookmark.id)"
+            }
+        }
+        var columnSpan: Int {
+            switch self {
+            case .widget(let widget):
+                return widget.size.hasPrefix("2") ? 2 : 1
+            default:
+                return 1
+            }
+        }
+    }
+
+    private var tileRows: [[TileItem]] {
+        var items: [TileItem] = [.add]
+        items += store.homeWidgets.map(TileItem.widget)
+        items += store.bookmarks.map(TileItem.bookmark)
+        var rows: [[TileItem]] = []
+        var current: [TileItem] = []
+        var used = 0
+        for item in items {
+            if used + item.columnSpan > 3 {
+                rows.append(current)
+                current = []
+                used = 0
+            }
+            current.append(item)
+            used += item.columnSpan
+            if used == 3 {
+                rows.append(current)
+                current = []
+                used = 0
+            }
+        }
+        if !current.isEmpty { rows.append(current) }
+        return rows
+    }
 
     var body: some View {
         ScrollView {
@@ -24,9 +69,7 @@ struct HomeView: View {
                         .scaledToFit()
                         .frame(width: 84, height: 84)
                         .shadow(color: .black.opacity(0.35), radius: 14, y: 8)
-                    Text("ParadoX")
-                        .font(.system(size: 36, weight: .semibold))
-                        .foregroundStyle(.white)
+                    ParadoXWordmark(theme: store.colorTheme, fontSize: 36)
                         .shadow(color: .black.opacity(0.3), radius: 6, y: 3)
                     Text("\(tab.mode.title)モード")
                         .font(.subheadline)
@@ -34,19 +77,20 @@ struct HomeView: View {
                 }
                 .padding(.top, 10)
 
-                LazyVGrid(columns: columns, spacing: 10) {
-                    addTile
-                    ForEach(store.homeWidgets) { widget in
-                        HomeWidgetTile(widget: widget, tab: tab)
-                            .onLongPressGesture { editingWidget = widget }
-                    }
-                    ForEach(store.bookmarks) { bookmark in
-                        BookmarkTile(bookmark: bookmark,
-                                     allowFaviconFetch: tab.mode.keepsPersistentTraces) {
-                            store.open(urlString: bookmark.urlString, in: tab)
-                        }
-                        .onLongPressGesture {
-                            deletingBookmark = bookmark
+                Grid(horizontalSpacing: 10, verticalSpacing: 10) {
+                    ForEach(Array(tileRows.enumerated()), id: \.offset) { _, row in
+                        GridRow {
+                            ForEach(row) { item in
+                                tileView(item)
+                                    .gridCellColumns(item.columnSpan)
+                            }
+                            // 3列に満たない行も列幅を揃えます。
+                            ForEach(0..<(3 - row.reduce(0) { $0 + $1.columnSpan }),
+                                    id: \.self) { _ in
+                                Color.clear
+                                    .aspectRatio(150.0 / 110.0,
+                                                 contentMode: .fit)
+                            }
                         }
                     }
                 }
@@ -113,6 +157,23 @@ struct HomeView: View {
                 newBookmarkTitle = ""
                 newBookmarkURL = ""
             }
+        }
+    }
+
+    @ViewBuilder
+    private func tileView(_ item: TileItem) -> some View {
+        switch item {
+        case .add:
+            addTile
+        case .widget(let widget):
+            HomeWidgetTile(widget: widget, tab: tab)
+                .onLongPressGesture { editingWidget = widget }
+        case .bookmark(let bookmark):
+            BookmarkTile(bookmark: bookmark,
+                         allowFaviconFetch: tab.mode.keepsPersistentTraces) {
+                store.open(urlString: bookmark.urlString, in: tab)
+            }
+            .onLongPressGesture { deletingBookmark = bookmark }
         }
     }
 

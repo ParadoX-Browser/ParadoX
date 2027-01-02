@@ -119,3 +119,29 @@ enum TileTint {
         return Color(hue: hue, saturation: 0.55, brightness: 0.75)
     }
 }
+
+/// 文字ロゴ「ParadoX」です。X だけ PC / Android 版と同じ
+/// グラデーション（淡色→アクセント→空色、165 度）にします。
+struct ParadoXWordmark: View {
+    var theme: ColorTheme = .purpleBlue
+    var fontSize: CGFloat = 36
+    var baseColor: Color = .white
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Text("Parado")
+                .foregroundStyle(baseColor)
+            Text("X")
+                .foregroundStyle(LinearGradient(
+                    stops: [
+                        .init(color: .white.opacity(0.95), location: 0),
+                        .init(color: theme.gradientColors[0], location: 0.55),
+                        .init(color: theme.gradientColors[1], location: 1),
+                    ],
+                    startPoint: UnitPoint(x: 0.25, y: 0),
+                    endPoint: UnitPoint(x: 0.75, y: 1)))
+        }
+        .font(.system(size: fontSize, weight: .semibold))
+        .accessibilityLabel("ParadoX")
+    }
+}

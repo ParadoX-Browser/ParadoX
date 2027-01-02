@@ -46,6 +46,7 @@ final class BrowserStore: ObservableObject {
     let vaultStore = VaultStore()
     let downloadManager = DownloadManager()
     let extensionStore = ExtensionStore()
+    let updateChecker = UpdateChecker()
 
     private var webViews: [UUID: WKWebView] = [:]
     private var delegates: [UUID: WebViewDelegate] = [:]

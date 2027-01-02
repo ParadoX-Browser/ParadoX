@@ -66,10 +66,12 @@ struct MenuView: View {
                     .foregroundStyle(.white)
             }
             .buttonStyle(.plain)
-            Text("ParadoX \(versionLabel)")
-                .font(.caption2)
-                .foregroundStyle(.white.opacity(0.65))
-                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 6) {
+                ParadoXWordmark(theme: store.colorTheme, fontSize: 13)
+                Text(versionLabel).font(.caption2)
+                    .foregroundStyle(.white.opacity(0.65))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(12)
     }
@@ -254,6 +256,7 @@ struct LibrarySearchPanel: View {
 struct SettingsPanel: View {
     @EnvironmentObject private var store: BrowserStore
     var onClose: () -> Void
+    @State private var updateMessage: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -273,9 +276,32 @@ struct SettingsPanel: View {
                     store.save()
                 }
             }
+            Text("アップデート").font(.subheadline.bold())
+                .foregroundStyle(.white)
+            Toggle("アップデートを自動で確認", isOn: Binding(
+                get: { store.updateChecker.autoCheckEnabled },
+                set: { store.updateChecker.autoCheckEnabled = $0 }))
+                .foregroundStyle(.white)
+            Button("アップデートを確認") {
+                Task {
+                    if let message = await store.updateChecker
+                        .check(manual: true) {
+                        updateMessage = message
+                    }
+                }
+            }
+            .foregroundStyle(.white)
+            .font(.subheadline.bold())
+            if let updateMessage {
+                Text(updateMessage).font(.caption)
+                    .foregroundStyle(.white.opacity(0.85))
+            }
             Spacer()
-            Text("ParadoX \(BrowserStore.displayVersion)")
-                .font(.caption).foregroundStyle(.white.opacity(0.7))
+            HStack(spacing: 6) {
+                ParadoXWordmark(theme: store.colorTheme, fontSize: 14)
+                Text(BrowserStore.displayVersion).font(.caption)
+                    .foregroundStyle(.white.opacity(0.7))
+            }
         }
         .padding(16)
     }
@@ -317,6 +343,7 @@ struct TermsPanel: View {
 
 /// ヘルプ・問い合わせパネルです。既定メーラーで下書きを開きます。
 struct HelpContactPanel: View {
+    @EnvironmentObject private var store: BrowserStore
     var onClose: () -> Void
     @State private var mailOpenFailed = false
     @State private var copied = false
@@ -355,8 +382,11 @@ struct HelpContactPanel: View {
                     .font(.footnote).foregroundStyle(.orange)
             }
             Spacer()
-            Text("ParadoX \(versionLabel)")
-                .font(.caption).foregroundStyle(.white.opacity(0.7))
+            HStack(spacing: 6) {
+                ParadoXWordmark(theme: store.colorTheme, fontSize: 14)
+                Text(versionLabel).font(.caption)
+                    .foregroundStyle(.white.opacity(0.7))
+            }
         }
         .padding(16)
     }
