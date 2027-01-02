@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  デフォルトブラウザ用エンタイトルメント（承認後に有効化します）。
+
+  com.apple.developer.web-browser はAppleの承認が必要な管理エンタイトルメントです。
+  承認前に署名へ含めると、プロビジョニングプロファイルと合わず署名で落ちます。
+  そのため現時点では project.yml から参照していません。
+
+  Appleの承認が下りたら:
+  1. project.yml の ParadoX ターゲット settings.base に
+     CODE_SIGN_ENTITLEMENTS: ParadoX/ParadoX.entitlements を追加する
+  2. App ID 側でエンタイトルメントが有効になっていることを確認する
+  手順の詳細は ios/README.md「デフォルトブラウザ候補になるための手続き」参照。
+-->
+<plist version="1.0">
+<dict>
+	<key>com.apple.developer.web-browser</key>
+	<true/>
+</dict>
+</plist>

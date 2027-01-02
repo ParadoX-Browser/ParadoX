@@ -53,9 +53,19 @@ targets:
         NSCameraUsageDescription: ウェブサイトがカメラを使うときに、許可するか確認したうえで使います。
         NSMicrophoneUsageDescription: ウェブサイトがマイクを使うときに、許可するか確認したうえで使います。
         NSLocationWhenInUseUsageDescription: ウェブサイトが現在地を使うときに、許可するか確認したうえで使います。
-        NSPhotoLibraryUsageDescription: ウェブサイトへ写真を選んで渡すときに使います。
+        # NSPhotoLibraryUsageDescription は入れません。デフォルトブラウザの
+        # エンタイトルメントと併用すると審査で却下されます（Apple公式）。
+        # WKWebView の写真アップロードはこれ無しで選べます。
         NSPhotoLibraryAddUsageDescription: ウェブサイトの画像やスクリーンショットを写真へ保存するときに使います。
         NSMotionUsageDescription: ウェブサイトが端末の向きや動きを使うときに、許可するか確認したうえで使います。
+        # デフォルトブラウザ候補の要件: http/https スキームの宣言。
+        # これだけでは候補に出ません。com.apple.developer.web-browser
+        # エンタイトルメントのApple承認が別途必要です（README参照）。
+        CFBundleURLTypes:
+          - CFBundleURLName: jp.paradoxbrowser.paradox.web
+            CFBundleURLSchemes:
+              - http
+              - https
     settings:
       base:
         # 仮置きの Bundle ID です。TestFlight 提出前に、父親の

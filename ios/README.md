@@ -125,6 +125,60 @@ Secrets が欠けている場合は、不足している名前をエラーで示
 早期に終了します。アップロード後、App Store Connect 側の処理が
 完了すると TestFlight に表示されます。
 
+
+## デフォルトブラウザ候補になるための手続き
+
+設定の「デフォルトのブラウザアプリ」候補に ParadoX を出すには、
+アプリ側の準備だけでは足りず、**Appleへの申請と承認が必要**です。
+`com.apple.developer.web-browser` は管理エンタイトルメントで、
+承認されていないアプリは候補に表示されません
+（Apple公式: https://developer.apple.com/documentation/xcode/preparing-your-app-to-be-the-default-browser ）。
+
+### アプリ側で済んでいる準備
+
+- Info.plist に http / https スキームを宣言（`project.yml` の
+  `CFBundleURLTypes`）
+- 他アプリのリンクで開かれたURLを、通常モードのメインセクションの
+  新しいタブで開く処理（`BrowserStore.openExternalURL`。
+  規約同意前なら同意後に開きます）
+- UIWebView は使わず WKWebView のみ。起動時にアドレス／検索欄と
+  ブックマークタイルがあります（Appleの機能要件）
+- エンタイトルメント併用で却下される `NSPhotoLibraryUsageDescription`
+  は入れていません（写真アップロードは WKWebView 標準で選べます。
+  保存用の `NSPhotoLibraryAddUsageDescription` のみ）
+- エンタイトルメントファイル `ParadoX/ParadoX.entitlements` は用意済み。
+  ただし承認前に署名へ含めるとプロビジョニングと合わず落ちるため、
+  現時点では `project.yml` から参照していません
+
+### 申請手順（Apple Developer アカウントを持つ側＝お父さんの作業）
+
+1. Apple公式フォームから申請します:
+   https://developer.apple.com/contact/request/default-browser-entitlement/
+   申請は開発者アカウントの Account Holder が行います。
+   アプリ名（ParadoX Browser）、Bundle ID
+   （`jp.paradoxbrowser.paradox`）、チーム情報を求められます。
+   あわせて `com.apple.developer.browser.app-installation`
+   （ホーム画面への追加）も同じフォームで申請できます。
+2. Appleの審査で、ブラウザとしての機能要件
+   （直接遷移して期待どおりのWebコンテンツを表示すること等）を
+   確認されます。TestFlight配布中のビルドで要件を満たしていることが
+   前提です。
+3. 承認されたら、App ID にエンタイトルメントが付きます。
+   その後こちらで `project.yml` の ParadoX ターゲットに
+   `CODE_SIGN_ENTITLEMENTS: ParadoX/ParadoX.entitlements` を追加し、
+   新しいビルドを TestFlight へ出します。
+4. そのビルドを入れた端末では、設定＞アプリ＞ParadoX＞
+   デフォルトのブラウザアプリ に ParadoX が候補として出るはずです。
+   選択は利用者が設定画面で行います（アプリから勝手には変えられません）。
+
+### 注意
+
+- 承認が下りるまでは、http/https スキーム宣言があっても候補には
+  出ません。他アプリのリンクが ParadoX で開くこともありません。
+- 正式リリース（App Store審査）でも同じエンタイトルメントが前提です。
+- 代替ブラウザエンジン（BrowserEngineKit）は使っていないため、
+  そちらの申請は不要です。
+
 ## 未実装・既知の制限
 
 - 同期、パスワード保管庫、書庫、ダウンロード、翻訳、ページ内検索は未実装です
@@ -137,7 +191,7 @@ Secrets が欠けている場合は、不足している名前をエラーで示
 - favicon は `/favicon.ico` の取得のみの簡易版です
   （apple-touch-icon 優先などの Android 版仕様への追随は今後）
 - Google ログインが WKWebView で通るかは未検証です
-- 既定ブラウザ化（他アプリのリンク受け取り）は未実装です
+- 既定ブラウザ候補への表示は、Appleのエンタイトルメント承認待ちです（下記）
 
 ## 未検証事項
 

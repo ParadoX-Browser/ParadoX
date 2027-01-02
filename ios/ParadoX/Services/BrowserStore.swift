@@ -46,6 +46,9 @@ final class BrowserStore: ObservableObject {
     @Published var tutorialCompleted = false
     /// メニューからチュートリアル再表示が求められた合図です。
     @Published var tutorialRequested = false
+    /// 初期設定（規約同意）前に外部リンクで開かれたURLの保留分です。
+    /// 同意が済んだら新しいタブで開きます。
+    private var pendingExternalURL: URL?
     /// サイトへ許可したカメラ／マイク等の記録です。
     /// キーは「セクションID|オリジン|種類」。通常モードの分だけ
     /// 保存し、シークレット／一時モードの分はメモリ内のみです。
@@ -174,6 +177,26 @@ final class BrowserStore: ObservableObject {
         self.appearance = appearance
         agreedTermsVersion = BrowserStore.currentTermsVersion
         save()
+        if let pendingExternalURL {
+            self.pendingExternalURL = nil
+            openExternalURL(pendingExternalURL)
+        }
+    }
+
+    /// 他アプリのリンクで開かれたURLを新しいタブで開きます。
+    /// 通常モードのメインセクションで開き、現在のモードが
+    /// シークレット／一時でも通常側へ切り替えます
+    /// （外部リンクをシークレット側へ黙って混ぜないため）。
+    func openExternalURL(_ url: URL) {
+        guard let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https" else { return }
+        if needsOnboarding {
+            pendingExternalURL = url
+            return
+        }
+        let section = mainSection(for: .normal)
+        newTab(mode: .normal, sectionID: section.id,
+               urlString: url.absoluteString)
     }
 
     func completeTutorial() {
