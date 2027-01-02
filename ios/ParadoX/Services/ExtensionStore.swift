@@ -482,7 +482,7 @@ final class ExtensionStore: ObservableObject {
     }
 
     /// 版数の比較です（PC 版 hub.js `compareVersions` と同じ）。
-    static func compareVersions(_ a: String, _ b: String) -> Int {
+    nonisolated static func compareVersions(_ a: String, _ b: String) -> Int {
         func parts(_ value: String) -> [Int] {
             value.split(separator: ".").map {
                 Int($0.prefix { $0.isNumber }) ?? 0
