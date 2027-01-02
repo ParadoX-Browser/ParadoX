@@ -5,14 +5,17 @@
     <title>Darling Watching</title>
     <style>
       body { font-family: sans-serif; margin: 12px; min-width: 260px; font-size: 13px; }
-      button { padding: 6px 14px; border-radius: 6px; cursor: pointer; }
+      button { padding: 6px 14px; border-radius: 6px; cursor: pointer; margin-right: 6px; }
       #note { color: #555; font-size: 12px; line-height: 1.5; }
     </style>
   </head>
   <body>
     <p><strong>Darling Watching</strong></p>
-    <p><button id="toggle" type="button">…</button></p>
-    <p id="note">タブを離れても再生が止まりにくくなります。画面を消した状態での再生は、OS側の制約で保証できません。</p>
+    <p>
+      <button id="toggle" type="button">…</button>
+      <button id="pip" type="button">PiPで再生</button>
+    </p>
+    <p id="note">タブを離れると、再生中の動画をピクチャインピクチャの小窓で再生し続けます。タブに戻ると小窓は閉じて元のプレイヤーへ戻ります。画面を消した状態での再生は、OS側の制約で保証できません。</p>
     <script src="popup.js"></script>
   </body>
 </html>

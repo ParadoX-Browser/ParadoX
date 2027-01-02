@@ -252,6 +252,9 @@ final class BrowserStore: ObservableObject {
         // カメラ映像や動画をページ内でそのまま再生できるようにします
         // （既定では全画面再生に寄ってしまいます）。
         configuration.allowsInlineMediaPlayback = true
+        // 動画のピクチャインピクチャ（小窓再生）を許可します。
+        // Darling Watching拡張の自動PiPもこれを使います。
+        configuration.allowsPictureInPictureMediaPlayback = true
         configuration.applicationNameForUserAgent = "ParadoX/\(BrowserStore.displayVersion)"
 
         let webView = WKWebView(frame: .zero, configuration: configuration)

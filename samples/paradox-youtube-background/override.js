@@ -1,15 +1,34 @@
 'use strict';
-/* ページ文脈（MAINワールド）で動く上書き本体です。
-   PC版はmanifestのworld: "MAIN"、Android版はもともと
+/* ページ文脈（MAINワールド）で動くPiP制御本体です。
+   PC版はmanifestのworld: "MAIN"、Android/iOS版はもともと
    ページ文脈で実行されるため、どちらでも同じ形で動きます。
-   ON/OFFはbridge.jsからのCustomEventで受け取ります。 */
+   ON/OFFと手動PiPはbridge.jsからのCustomEventで受け取ります。
+   状態はCustomEventでbridge.jsへ返し、ページ内ボタンの
+   表示に使います。 */
 (function () {
-  if (window.__paradoxYtBackgroundLoaded) return;
-  window.__paradoxYtBackgroundLoaded = true;
-  const lib = globalThis.ParadoxYoutubeBackground;
+  if (window.__paradoxDarlingWatchingLoaded) return;
+  window.__paradoxDarlingWatchingLoaded = true;
+  const lib = globalThis.ParadoxDarlingWatching;
   if (!lib) return;
-  const handle = lib.installVisibilityOverride(document, window);
+
+  const controller = lib.createController({
+    document,
+    window,
+    onStatus(state) {
+      document.dispatchEvent(
+        new CustomEvent('paradox-yt-pip-status', { detail: { state } })
+      );
+    }
+  });
+  window.__paradoxDarlingWatching = controller;
+
+  document.addEventListener('visibilitychange', () => {
+    controller.handleVisibility(document.hidden);
+  });
   document.addEventListener('paradox-yt-background-set', (event) => {
-    handle.setEnabled(!event.detail || event.detail.enabled !== false);
+    controller.setEnabled(!event.detail || event.detail.enabled !== false);
+  });
+  document.addEventListener('paradox-yt-pip-manual', () => {
+    controller.manualToggle();
   });
 })();

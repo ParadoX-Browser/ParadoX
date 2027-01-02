@@ -22,7 +22,7 @@ test('no-shorts: chip text detection', () => {
   assert.equal(NoShorts.isShortsChipText(null), false);
 });
 
-test('youtube-background: visibility override and restore', () => {
+test('youtube-background: visibility override and restore (fallback)', () => {
   const listeners = [];
   const doc = {
     hidden: true,
@@ -55,6 +55,155 @@ test('youtube-background: visibility override and restore', () => {
 
   handle.restore();
   assert.equal(doc.hidden, true);
+});
+
+function fakeVideo(opts = {}) {
+  return {
+    paused: opts.paused !== undefined ? opts.paused : false,
+    ended: !!opts.ended,
+    readyState: opts.readyState !== undefined ? opts.readyState : 4,
+    videoWidth: opts.width || 640,
+    videoHeight: opts.height || 360,
+    disablePictureInPicture: !!opts.disablePip,
+    playCalls: 0,
+    pipCalls: 0,
+    play() { this.playCalls++; this.paused = false; return Promise.resolve(); },
+    requestPictureInPicture() {
+      this.pipCalls++;
+      if (opts.pipError) return Promise.reject(opts.pipError);
+      return Promise.resolve({});
+    }
+  };
+}
+
+function fakePipDoc(videos, opts = {}) {
+  const doc = {
+    hidden: false,
+    visibilityState: 'visible',
+    hasFocus: () => true,
+    pictureInPictureEnabled: opts.pipEnabled !== false,
+    pictureInPictureElement: null,
+    exitCalls: 0,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    querySelectorAll: () => videos,
+    exitPictureInPicture() {
+      doc.exitCalls++;
+      doc.pictureInPictureElement = null;
+      return Promise.resolve();
+    }
+  };
+  for (const v of videos) {
+    if (typeof v.requestPictureInPicture !== 'function') continue;
+    const orig = v.requestPictureInPicture.bind(v);
+    v.requestPictureInPicture = () =>
+      orig().then((r) => { doc.pictureInPictureElement = v; return r; });
+  }
+  return doc;
+}
+
+test('darling-watching: pickVideo prefers playing and largest', () => {
+  const small = fakeVideo({ width: 320, height: 180 });
+  const big = fakeVideo({ width: 1280, height: 720 });
+  const pausedBig = fakeVideo({ paused: true, width: 1920, height: 1080 });
+  assert.equal(YtBackground.pickVideo([small, big, pausedBig]), big);
+  assert.equal(YtBackground.pickVideo([pausedBig]), null);
+  assert.equal(
+    YtBackground.pickVideo([pausedBig], { allowPaused: true }), pausedBig);
+  const noPip = fakeVideo({ disablePip: true, width: 1920, height: 1080 });
+  assert.equal(YtBackground.pickVideo([noPip, small]), small);
+  assert.equal(YtBackground.pickVideo([]), null);
+});
+
+test('darling-watching: hidden enters PiP, visible exits PiP', async () => {
+  const video = fakeVideo();
+  const doc = fakePipDoc([video]);
+  const states = [];
+  const c = YtBackground.createController({
+    document: doc, window: { addEventListener: () => {} },
+    onStatus: (s) => states.push(s)
+  });
+  assert.equal(await c.handleVisibility(true), 'pip');
+  assert.equal(video.pipCalls, 1);
+  assert.equal(doc.pictureInPictureElement, video);
+  assert.equal(c.getState().autoPip, true);
+  assert.equal(c.getState().fallbackActive, false);
+  /* hiddenのまま再度呼ばれても二重に入らない */
+  assert.equal(await c.handleVisibility(true), 'already-pip');
+  assert.equal(video.pipCalls, 1);
+
+  assert.equal(await c.handleVisibility(false), 'returned');
+  assert.equal(doc.exitCalls, 1);
+  assert.equal(doc.pictureInPictureElement, null);
+  assert.deepEqual(states, ['pip', 'already-pip', 'returned']);
+});
+
+test('darling-watching: OFF does not auto-PiP', async () => {
+  const video = fakeVideo();
+  const doc = fakePipDoc([video]);
+  const c = YtBackground.createController({ document: doc, window: null });
+  c.setEnabled(false);
+  assert.equal(await c.handleVisibility(true), 'disabled');
+  assert.equal(video.pipCalls, 0);
+});
+
+test('darling-watching: no playing video does nothing', async () => {
+  const video = fakeVideo({ paused: true });
+  const doc = fakePipDoc([video]);
+  const c = YtBackground.createController({ document: doc, window: null });
+  assert.equal(await c.handleVisibility(true), 'no-video');
+  assert.equal(video.pipCalls, 0);
+  assert.equal(c.getState().fallbackActive, false);
+});
+
+test('darling-watching: PiP rejection falls back to visibility override', async () => {
+  const err = new Error('gesture required');
+  err.name = 'NotAllowedError';
+  const video = fakeVideo({ pipError: err });
+  const doc = fakePipDoc([video]);
+  doc.hidden = true;
+  doc.visibilityState = 'hidden';
+  const c = YtBackground.createController({
+    document: doc,
+    window: { addEventListener: () => {}, removeEventListener: () => {} }
+  });
+  assert.equal(await c.handleVisibility(true), 'fallback');
+  assert.equal(c.getState().fallbackActive, true);
+  assert.equal(c.getState().lastErrorName, 'NotAllowedError');
+  /* フォールバック中は可視性判定が「見えている」になる */
+  assert.equal(doc.hidden, false);
+  assert.equal(doc.visibilityState, 'visible');
+  /* 戻ったらフォールバックは切れる */
+  assert.equal(await c.handleVisibility(false), 'visible');
+  assert.equal(c.getState().fallbackActive, false);
+  assert.equal(doc.hidden, true);
+});
+
+test('darling-watching: PiP unsupported environment falls back', async () => {
+  const video = fakeVideo();
+  delete video.requestPictureInPicture;
+  const doc = fakePipDoc([video], { pipEnabled: false });
+  const c = YtBackground.createController({
+    document: doc,
+    window: { addEventListener: () => {}, removeEventListener: () => {} }
+  });
+  assert.equal(await c.handleVisibility(true), 'fallback');
+  assert.equal(c.getState().fallbackActive, true);
+  /* 手動ボタンはフォールバックのON/OFF切り替えになる */
+  assert.equal(await c.manualToggle(), 'fallback-off');
+  assert.equal(await c.manualToggle(), 'fallback');
+});
+
+test('darling-watching: manual PiP is not auto-exited on visible', async () => {
+  const video = fakeVideo({ paused: true });
+  const doc = fakePipDoc([video]);
+  const c = YtBackground.createController({ document: doc, window: null });
+  assert.equal(await c.manualToggle(), 'manual-pip');
+  assert.equal(doc.pictureInPictureElement, video);
+  assert.equal(await c.handleVisibility(false), 'visible');
+  assert.equal(doc.exitCalls, 0);
+  assert.equal(await c.manualToggle(), 'exited');
+  assert.equal(doc.pictureInPictureElement, null);
 });
 
 function fakeEl(tagName, opts = {}) {
