@@ -541,7 +541,8 @@ struct ExtensionPageView: UIViewRepresentable {
         handler.onClose = onClose
         context.coordinator.handler = handler
         let controller = configuration.userContentController
-        controller.add(handler, name: "paradoxExtBridge")
+        controller.addScriptMessageHandler(
+            handler, contentWorld: .page, name: "paradoxExtBridge")
         controller.addUserScript(WKUserScript(
             source: ExtensionBridgeScript.source,
             injectionTime: .atDocumentStart,
