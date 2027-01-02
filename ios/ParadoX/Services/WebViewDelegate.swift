@@ -57,6 +57,13 @@ final class WebViewDelegate: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
         }
     }
 
+    func webView(_ webView: WKWebView,
+                 didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation!) {
+        Task { @MainActor [weak store, tabID = self.tabID] in
+            store?.handleServerRedirect(tabID: tabID)
+        }
+    }
+
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         guard let urlString = webView.url?.absoluteString else { return }
         let title = webView.title ?? ""
@@ -169,11 +176,18 @@ final class WebViewDelegate: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
                 }
                 decisionHandler(.cancel)
             } else {
-                if navigationAction.targetFrame?.isMainFrame == true,
-                   [.linkActivated, .formSubmitted, .formResubmitted]
-                       .contains(navigationAction.navigationType) {
-                    Task { @MainActor [weak store, tabID = self.tabID] in
-                        store?.handleUserInitiatedNavigation(tabID: tabID)
+                if navigationAction.targetFrame?.isMainFrame == true {
+                    if [.linkActivated, .formSubmitted, .formResubmitted]
+                        .contains(navigationAction.navigationType) {
+                        Task { @MainActor [weak store, tabID = self.tabID] in
+                            store?.handleUserInitiatedNavigation(tabID: tabID)
+                        }
+                    } else if navigationAction.navigationType == .other {
+                        // meta refresh / JS による遷移は、直前の記録の
+                        // 連鎖内ならリダイレクトとして扱います。
+                        Task { @MainActor [weak store, tabID = self.tabID] in
+                            store?.handleClientRedirectCandidate(tabID: tabID)
+                        }
                     }
                 }
                 decisionHandler(.allow)

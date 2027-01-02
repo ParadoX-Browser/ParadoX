@@ -54,6 +54,15 @@ final class BrowserStore: ObservableObject {
     /// 新規ノードとして記録せず、到達 URL がこの期待値と食い違う場合は
     /// リダイレクトとして現在ノードの URL を寄せます。
     private var expectedURLByTabID: [UUID: String] = [:]
+    /// ツリー移動の向きです（リダイレクトで跳ね返されたときの
+    /// 飛ばし判定に使います）。
+    private enum MoveDirection { case back, forward, other }
+    private var expectedMoveByTabID: [UUID: MoveDirection] = [:]
+    /// サーバーリダイレクト／クライアントリダイレクトの途中印です。
+    private var redirectingTabIDs: Set<UUID> = []
+    /// 直前の記録からリダイレクトの続きとみなす期限です
+    /// （PC 版 chainUntil と同じ 15 秒、読み込み完了後は 2 秒）。
+    private var chainUntilByTabID: [UUID: Date] = [:]
     /// 復元タブの初回読み込みを一度だけ試みるための印です。
     private var restoreAttemptedTabIDs: Set<UUID> = []
     private var lastActiveTabByMode: [BrowserMode: UUID] = [:]
@@ -169,6 +178,9 @@ final class BrowserStore: ObservableObject {
         webViews.removeValue(forKey: tabID)
         delegates.removeValue(forKey: tabID)
         expectedURLByTabID.removeValue(forKey: tabID)
+        expectedMoveByTabID.removeValue(forKey: tabID)
+        redirectingTabIDs.remove(tabID)
+        chainUntilByTabID.removeValue(forKey: tabID)
         restoreAttemptedTabIDs.remove(tabID)
         loadingTabIDs.remove(tabID)
     }
@@ -188,6 +200,9 @@ final class BrowserStore: ObservableObject {
     private func load(url: URL, in tab: BrowserTab, recordInTree: Bool) {
         if recordInTree {
             expectedURLByTabID.removeValue(forKey: tab.id)
+            expectedMoveByTabID.removeValue(forKey: tab.id)
+            redirectingTabIDs.remove(tab.id)
+            chainUntilByTabID.removeValue(forKey: tab.id)
         } else {
             expectedURLByTabID[tab.id] = url.absoluteString
         }
@@ -218,22 +233,24 @@ final class BrowserStore: ObservableObject {
     func goBack() {
         guard let tab = activeTab, tab.tree.canGoBack else { return }
         mutateTab(tab.id) { _ = $0.tree.goBack() }
-        loadCurrentNode(of: tab.id)
+        loadCurrentNode(of: tab.id, direction: .back)
     }
 
     func goForward() {
         guard let tab = activeTab, tab.tree.canGoForward else { return }
         mutateTab(tab.id) { _ = $0.tree.goForward() }
-        loadCurrentNode(of: tab.id)
+        loadCurrentNode(of: tab.id, direction: .forward)
     }
 
     func jump(toNode nodeID: UUID) {
         guard let tab = activeTab else { return }
         mutateTab(tab.id) { _ = $0.tree.jump(to: nodeID) }
-        loadCurrentNode(of: tab.id)
+        loadCurrentNode(of: tab.id, direction: .other)
     }
 
-    private func loadCurrentNode(of tabID: UUID) {
+    private func loadCurrentNode(of tabID: UUID,
+                                 direction: MoveDirection = .other) {
+        expectedMoveByTabID[tabID] = direction
         guard let tab = tabs.first(where: { $0.id == tabID }),
               let urlString = tab.currentURLString,
               let url = URL(string: urlString) else { return }
@@ -249,15 +266,72 @@ final class BrowserStore: ObservableObject {
     func recordNavigationIfNeeded(tabID: UUID, urlString: String, title: String) {
         guard Self.isRecordable(urlString),
               let tab = tabs.first(where: { $0.id == tabID }) else { return }
+        let isRedirect = redirectingTabIDs.contains(tabID)
+        redirectingTabIDs.remove(tabID)
         if let expected = expectedURLByTabID[tabID] {
             // ツリー移動・復元・再読み込みの到達。到達先が期待と違えば
             // リダイレクトとして現在ノードを寄せ、新規ノードは作りません。
             expectedURLByTabID.removeValue(forKey: tabID)
+            let direction = expectedMoveByTabID.removeValue(forKey: tabID)
             if urlString == expected {
                 mutateTab(tabID) { $0.tree.updateCurrentTitle(title) }
-            } else {
-                mutateTab(tabID) { $0.tree.updateCurrentURL(urlString, title: title) }
+                save()
+                return
             }
+            // 戻る／進むの移動先がリダイレクト専用ページで、来た道へ
+            // 跳ね返された場合は、そのノードを抜いて移動を続けます
+            // （A→B(リダイレクト)→C で戻ると B→C に戻される罠の解消）。
+            if let currentID = tab.tree.currentID {
+                let childURLs = tab.tree.children(of: currentID)
+                    .map(\.urlString)
+                let parentURL = tab.tree.parent(of: currentID)?.urlString
+                if direction == .back, childURLs.contains(urlString),
+                   parentURL != nil {
+                    mutateTab(tabID) { _ = $0.tree.spliceOutCurrent() }
+                    save()
+                    loadCurrentNode(of: tabID, direction: .back)
+                    return
+                }
+                if direction == .forward, parentURL == urlString,
+                   !childURLs.isEmpty {
+                    var nextChildID: UUID?
+                    mutateTab(tabID) { tab in
+                        let kids = tab.tree.spliceOutCurrent()
+                        nextChildID = kids.max(by: {
+                            $0.lastOpenedAt < $1.lastOpenedAt
+                        })?.id
+                        if let nextChildID {
+                            _ = tab.tree.jump(to: nextChildID)
+                        }
+                    }
+                    save()
+                    loadCurrentNode(of: tabID, direction: .forward)
+                    return
+                }
+            }
+            mutateTab(tabID) { $0.tree.updateCurrentURL(urlString, title: title) }
+            chainUntilByTabID[tabID] = Date().addingTimeInterval(15)
+            save()
+            return
+        }
+        // リダイレクトの続き（直前の記録から連鎖が切れていない）は
+        // 新規ノードを作らず現在ノードを到達先へ寄せます。
+        // 中間 URL（B）がノードに残らないので、戻るで跳ね返されません。
+        let chainFresh = (chainUntilByTabID[tabID] ?? .distantPast) > Date()
+        if isRedirect, chainFresh, tab.tree.currentNode != nil,
+           tab.currentURLString != urlString {
+            mutateTab(tabID) { $0.tree.updateCurrentURL(urlString, title: title) }
+            chainUntilByTabID[tabID] = Date().addingTimeInterval(15)
+            if tab.mode == .normal {
+                recordHistory(urlString: urlString, title: title)
+            }
+            save()
+            return
+        }
+        // ハッシュだけの変化は新規ノードにしません（PC 版と同じです）。
+        if let current = tab.currentURLString,
+           Self.hashOnlyChange(current, urlString) {
+            mutateTab(tabID) { $0.tree.updateCurrentURL(urlString, title: title) }
             save()
             return
         }
@@ -265,10 +339,32 @@ final class BrowserStore: ObservableObject {
         mutateTab(tabID) {
             $0.tree.recordNavigation(urlString: urlString, title: title)
         }
+        chainUntilByTabID[tabID] = Date().addingTimeInterval(15)
         if isNewNode, tab.mode == .normal {
             recordHistory(urlString: urlString, title: title)
         }
         save()
+    }
+
+    private static func hashOnlyChange(_ a: String, _ b: String) -> Bool {
+        guard var ua = URLComponents(string: a),
+              var ub = URLComponents(string: b) else { return false }
+        ua.fragment = nil
+        ub.fragment = nil
+        return ua.string == ub.string
+    }
+
+    /// サーバーリダイレクト（3xx）の通知です。
+    func handleServerRedirect(tabID: UUID) {
+        redirectingTabIDs.insert(tabID)
+    }
+
+    /// ページ側が始めた遷移（meta refresh / JS の location 変更など）の
+    /// 候補です。直前の記録の連鎖内ならリダイレクトとして扱います。
+    func handleClientRedirectCandidate(tabID: UUID) {
+        if (chainUntilByTabID[tabID] ?? .distantPast) > Date() {
+            redirectingTabIDs.insert(tabID)
+        }
     }
 
     private static func isRecordable(_ urlString: String) -> Bool {
@@ -295,11 +391,20 @@ final class BrowserStore: ObservableObject {
     /// 復元・ツリー移動の期待値を捨てて通常どおり新規記録します。
     func handleUserInitiatedNavigation(tabID: UUID) {
         expectedURLByTabID.removeValue(forKey: tabID)
+        expectedMoveByTabID.removeValue(forKey: tabID)
+        redirectingTabIDs.remove(tabID)
+        chainUntilByTabID.removeValue(forKey: tabID)
     }
 
     func handleNavigationFinished(tabID: UUID, urlString: String, title: String) {
         loadingTabIDs.remove(tabID)
         recordNavigationIfNeeded(tabID: tabID, urlString: urlString, title: title)
+        // ページが落ち着いたら、遅れて来るリダイレクトだけを
+        // 2 秒の猶予で続きとみなします（PC 版と同じです）。
+        if let until = chainUntilByTabID[tabID] {
+            chainUntilByTabID[tabID] = min(
+                until, Date().addingTimeInterval(2))
+        }
     }
 
     /// 読み込み失敗でも、行き先 URL はタブに残します
@@ -307,6 +412,7 @@ final class BrowserStore: ObservableObject {
     /// 打ち切った分（cancelled）は記録しません。
     func handleNavigationFailed(tabID: UUID, urlString: String?, errorCode: Int) {
         loadingTabIDs.remove(tabID)
+        redirectingTabIDs.remove(tabID)
         if errorCode == NSURLErrorCancelled {
             return
         }

@@ -140,6 +140,25 @@ struct WorldlineTree: Codable, Hashable {
         return node
     }
 
+    /// 現在ノードがリダイレクト専用ページだった場合に、子を親へ
+    /// つなぎ直して現在ノードだけを抜きます。現在地は親へ移ります。
+    /// 抜いたノードの子（つなぎ直し後）を返します。
+    @discardableResult
+    mutating func spliceOutCurrent() -> [WorldlineNode] {
+        guard let currentID, let current = nodes[currentID] else { return [] }
+        let kids = children(of: currentID)
+        for var kid in kids {
+            kid.parentID = current.parentID
+            nodes[kid.id] = kid
+        }
+        nodes.removeValue(forKey: currentID)
+        if rootID == currentID {
+            rootID = kids.first?.id
+        }
+        self.currentID = current.parentID ?? kids.first?.id
+        return kids.compactMap { nodes[$0.id] }
+    }
+
     mutating func setPinned(_ pinned: Bool, nodeID: UUID) {
         guard var node = nodes[nodeID] else { return }
         node.isPinned = pinned

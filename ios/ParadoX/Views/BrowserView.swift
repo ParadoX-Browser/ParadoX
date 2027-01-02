@@ -22,6 +22,7 @@ struct BrowserView: View {
     @State private var findText = ""
     @State private var showingFind = false
     @State private var showingBookmarkBar = false
+    @State private var edgeSwipeOffset: CGFloat = 0
     @State private var screenshotItem: ScreenshotItem?
     @State private var toast: String?
 
@@ -45,6 +46,11 @@ struct BrowserView: View {
                         .tint(.white)
                 }
                 content
+                    .offset(x: edgeSwipeOffset)
+                    .shadow(color: .black.opacity(
+                        edgeSwipeOffset == 0 ? 0 : 0.35),
+                            radius: 12,
+                            x: edgeSwipeOffset > 0 ? -6 : 6)
                     .tabExpandEffect(trigger: store.activeTabID)
                     .tabCollapseEffect(
                         isCollapsing: collapsingTabID != nil
@@ -405,6 +411,14 @@ struct BrowserView: View {
             addressField
 
             Button {
+                store.newTab()
+            } label: {
+                Image(systemName: "plus")
+                    .frame(width: 34, height: 38)
+            }
+            .accessibilityLabel("新しいタブ")
+
+            Button {
                 showingTabs = true
             } label: {
                 Text("\(store.tabs(in: store.activeMode).count)")
@@ -418,14 +432,6 @@ struct BrowserView: View {
             // 長押しで新しいタブ／現在のタブを閉じる自前ポップアップを
             // 出します。タップは従来通りタブ一覧を開きます。
             .onLongPressGesture { showingTabButtonPopup = true }
-
-            Button {
-                store.newTab()
-            } label: {
-                Image(systemName: "plus")
-                    .frame(width: 34, height: 38)
-            }
-            .accessibilityLabel("新しいタブ")
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 8)
@@ -482,20 +488,58 @@ struct BrowserView: View {
     }
 
     /// 左端から右スワイプで戻り、右端から左スワイプで進みます
-    /// （世界線ツリーの戻る／進む）。端の細い帯でのみ判定するので、
-    /// ページ自体の横スクロールやリンク操作とは喧嘩しません。
+    /// （世界線ツリーの戻る／進む）。指の動きに合わせてページ全体が
+    /// 滑り、離した位置で確定／元の位置へ戻ります。戻れる／進める
+    /// 先が無い場合は少しだけ抵抗感のある動きにします。
+    /// 端の細い帯でのみ判定するので、ページ自体の横スクロールや
+    /// リンク操作とは喧嘩しません。
     private func edgeStrip(isLeft: Bool) -> some View {
         Color.clear
             .frame(width: 14)
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
             .gesture(
-                DragGesture(minimumDistance: 24)
+                DragGesture(minimumDistance: 8)
+                    .onChanged { value in
+                        let dx = value.translation.width
+                        let canMove = isLeft
+                            ? store.activeTab?.tree.canGoBack == true
+                            : store.activeTab?.tree.canGoForward == true
+                        if isLeft, dx > 0 {
+                            edgeSwipeOffset = canMove
+                                ? dx : min(dx * 0.25, 24)
+                        } else if !isLeft, dx < 0 {
+                            edgeSwipeOffset = canMove
+                                ? dx : max(dx * 0.25, -24)
+                        }
+                    }
                     .onEnded { value in
-                        if isLeft, value.translation.width > 40 {
-                            store.goBack()
-                        } else if !isLeft, value.translation.width < -40 {
-                            store.goForward()
+                        let dx = value.translation.width
+                        let width = UIScreen.main.bounds.width
+                        if isLeft, dx > 70,
+                           store.activeTab?.tree.canGoBack == true {
+                            withAnimation(.easeOut(duration: 0.18)) {
+                                edgeSwipeOffset = width
+                            }
+                            DispatchQueue.main.asyncAfter(
+                                deadline: .now() + 0.18) {
+                                store.goBack()
+                                edgeSwipeOffset = 0
+                            }
+                        } else if !isLeft, dx < -70,
+                                  store.activeTab?.tree.canGoForward == true {
+                            withAnimation(.easeOut(duration: 0.18)) {
+                                edgeSwipeOffset = -width
+                            }
+                            DispatchQueue.main.asyncAfter(
+                                deadline: .now() + 0.18) {
+                                store.goForward()
+                                edgeSwipeOffset = 0
+                            }
+                        } else {
+                            withAnimation(.easeOut(duration: 0.18)) {
+                                edgeSwipeOffset = 0
+                            }
                         }
                     })
     }

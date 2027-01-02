@@ -61,6 +61,23 @@ final class WorldlineTests: XCTestCase {
         XCTAssertEqual(titles, ["A", "C"])
     }
 
+    func testSpliceOutRedirectNode() {
+        var tree = WorldlineTree()
+        tree.recordNavigation(urlString: "https://example.com/a", title: "A")
+        tree.recordNavigation(urlString: "https://example.com/b", title: "B")
+        tree.recordNavigation(urlString: "https://example.com/c", title: "C")
+        _ = tree.goBack()
+        XCTAssertEqual(tree.currentNode?.title, "B")
+
+        // B がリダイレクト専用だった場合、B を抜くと現在地は A、
+        // C は A の子として残り、進むと C へ行けること。
+        let kids = tree.spliceOutCurrent()
+        XCTAssertEqual(kids.map { $0.title }, ["C"])
+        XCTAssertEqual(tree.currentNode?.title, "A")
+        XCTAssertEqual(tree.nodes.count, 2)
+        XCTAssertEqual(tree.goForward()?.title, "C")
+    }
+
     func testTemporaryTabExpiry() {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Asia/Tokyo")!
