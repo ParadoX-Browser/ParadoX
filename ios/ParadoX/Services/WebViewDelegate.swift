@@ -102,6 +102,7 @@ final class WebViewDelegate: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
         // 代替手段への案内を出します。本文は判定だけに使い、保存しません。
         if webView.url?.host?.lowercased() == "accounts.google.com" {
             let pageURL = webView.url
+            let guidanceTabID = tabID
             // SPA の描画が遅れる場合に備え、少し待ってもう一度見ます。
             for delay in [0.0, 0.8] {
                 DispatchQueue.main.asyncAfter(
@@ -113,7 +114,8 @@ final class WebViewDelegate: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
                         let text = result as? String ?? ""
                         Task { @MainActor [weak store] in
                             store?.updatePasskeyGuidance(
-                                tabID: tabID, url: pageURL, pageText: text)
+                                tabID: guidanceTabID, url: pageURL,
+                                pageText: text)
                         }
                     }
                 }
