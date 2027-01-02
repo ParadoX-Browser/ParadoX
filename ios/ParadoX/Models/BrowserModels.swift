@@ -132,6 +132,9 @@ struct BrowserTab: Codable, Identifiable, Hashable {
     var mode: BrowserMode
     var tree: WorldlineTree
     var createdAt: Date
+    /// 最後に使った（選択した）時刻です。タブ一覧は最近使った順に
+    /// 並べます。旧データには無いため任意項目にしています。
+    var lastUsedAt: Date?
     /// 一時モードでの保持日数。0 は当日限りです。
     var retentionDays: Int
     /// 一時モードの期限切れ日時。通常／シークレットでは nil です。
@@ -145,6 +148,7 @@ struct BrowserTab: Codable, Identifiable, Hashable {
         self.mode = mode
         self.tree = tree
         self.createdAt = createdAt
+        self.lastUsedAt = createdAt
         self.retentionDays = retentionDays
         self.expiresAt = mode == .temporary
             ? BrowserTab.expiryDate(from: createdAt, retentionDays: retentionDays)

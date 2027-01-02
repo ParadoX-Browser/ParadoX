@@ -339,6 +339,9 @@ final class BrowserStore: ObservableObject {
     }
 
     func selectTab(_ tab: BrowserTab) {
+        if let index = tabs.firstIndex(where: { $0.id == tab.id }) {
+            tabs[index].lastUsedAt = Date()
+        }
         activeMode = tab.mode
         activeSectionByMode[tab.mode] = tab.sectionID
         activeTabID = tab.id

@@ -27,7 +27,6 @@ struct TabsView: View {
                     Button("閉じる") { onClose() }
                         .foregroundStyle(palette.text)
                 }
-                modePicker
                 searchField
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
@@ -37,6 +36,7 @@ struct TabsView: View {
                     }
                     .padding(.bottom, 16)
                 }
+                modePicker
             }
             .padding(16)
 
@@ -66,7 +66,7 @@ struct TabsView: View {
                         .background(mode == candidate
                                     ? store.colorTheme.accent
                                     : palette.tileBackground,
-                                    in: Capsule())
+                                    in: RoundedRectangle(cornerRadius: 6))
                         .foregroundStyle(mode == candidate
                                          ? Color.white : palette.text)
                 }
@@ -106,7 +106,15 @@ struct TabsView: View {
     }
 
     private func tabs(in section: BrowserSection) -> [BrowserTab] {
+        // 最後に使ったタブが一番上（左上）に来るよう、
+        // セクション内は最近使った順に並べます。
         let base = store.tabs(in: mode, sectionID: section.id)
+            .sorted {
+                let lhs = $0.lastUsedAt ?? $0.createdAt
+                let rhs = $1.lastUsedAt ?? $1.createdAt
+                if lhs != rhs { return lhs > rhs }
+                return $0.createdAt > $1.createdAt
+            }
         let query = searchText.trimmingCharacters(in: .whitespaces).lowercased()
         guard !query.isEmpty else { return base }
         return base.filter {
