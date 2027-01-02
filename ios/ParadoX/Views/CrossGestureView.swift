@@ -129,7 +129,7 @@ enum CrossGestureDetector {
     /// 斜め帯は 96pt で解除、80pt で最寄りの腕へ救済します
     /// （ただし下方向の救済はしません）。
     static func selection(dx: CGFloat, dy: CGFloat) -> CrossGestureSelection {
-        let phi = atan2(abs(dy), abs(dx)) * 180 / Double.pi
+        let phi: CGFloat = atan2(abs(dy), abs(dx)) * 180 / .pi
         let distance = hypot(dx, dy)
         if phi <= 35 {
             if abs(dx) >= 48 {
