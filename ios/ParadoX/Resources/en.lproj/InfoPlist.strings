@@ -1,0 +1,9 @@
+/* English localization for system UI and permission prompts. */
+"CFBundleDisplayName" = "ParadoX";
+"NSFaceIDUsageDescription" = "Face ID is used to open the password vault.";
+"NSCameraUsageDescription" = "Used when a website asks to use the camera, after asking for your permission.";
+"NSMicrophoneUsageDescription" = "Used when a website asks to use the microphone, after asking for your permission.";
+"NSLocationWhenInUseUsageDescription" = "Used when a website asks to use your current location, after asking for your permission.";
+"NSPhotoLibraryUsageDescription" = "Used when you choose photos to pass to a website.";
+"NSPhotoLibraryAddUsageDescription" = "Used when saving website images or screenshots to your photos.";
+"NSMotionUsageDescription" = "Used when a website asks to use the device orientation or motion, after asking for your permission.";

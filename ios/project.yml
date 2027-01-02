@@ -26,6 +26,13 @@ targets:
       properties:
         CFBundleDisplayName: ParadoX
         CFBundleName: ParadoX
+        # 日本語対応を宣言します。これが無いと写真／ファイル選択や
+        # 共有シートなど iOS 標準UIが英語で表示されます。
+        # 実体は ParadoX/Resources/ja.lproj と en.lproj です。
+        CFBundleDevelopmentRegion: ja
+        CFBundleLocalizations:
+          - ja
+          - en
         # ビルド番号・バージョンはビルド設定から展開します。
         # ここに書かないと XcodeGen 生成の Info.plist が固定値になり、
         # TestFlight のビルド番号が上がらなくなります。

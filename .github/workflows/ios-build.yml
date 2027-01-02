@@ -27,6 +27,11 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
+      - name: Check Japanese localization is in the project
+        run: |
+          grep -q "ja.lproj" ParadoX.xcodeproj/project.pbxproj
+          grep -q "en.lproj" ParadoX.xcodeproj/project.pbxproj
+
       - name: Build app for iOS Simulator (no signing)
         run: |
           xcodebuild \

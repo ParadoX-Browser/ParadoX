@@ -1,0 +1,2 @@
+/* In-app UI text is currently written in Japanese in the Swift sources.
+   This file declares the English localization for system UI. */
